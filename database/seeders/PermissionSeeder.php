@@ -1,0 +1,69 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Permission;
+use Illuminate\Database\Seeder;
+
+class PermissionSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $permissions = [
+            // Utilisateurs
+            ['code' => 'user.view', 'nom' => 'Voir les utilisateurs', 'module' => 'utilisateur'],
+            ['code' => 'user.manage', 'nom' => 'Gérer les utilisateurs et rôles', 'module' => 'utilisateur'],
+
+            // Produits
+            ['code' => 'produit.view', 'nom' => 'Voir les produits', 'module' => 'produit'],
+            ['code' => 'produit.create', 'nom' => 'Créer un produit', 'module' => 'produit'],
+            ['code' => 'produit.update', 'nom' => 'Modifier un produit', 'module' => 'produit'],
+            ['code' => 'produit.delete', 'nom' => 'Supprimer un produit', 'module' => 'produit'],
+            ['code' => 'produit.manage', 'nom' => 'Gérer les catégories produits', 'module' => 'produit'],
+
+            // Entrepôts
+            ['code' => 'entrepot.view', 'nom' => 'Voir les entrepôts', 'module' => 'entrepot'],
+            ['code' => 'entrepot.manage', 'nom' => 'Gérer les entrepôts', 'module' => 'entrepot'],
+
+            // Stock
+            ['code' => 'stock.view', 'nom' => 'Voir le stock', 'module' => 'stock'],
+            ['code' => 'stock.create', 'nom' => 'Créer un mouvement de stock', 'module' => 'stock'],
+            ['code' => 'stock.update', 'nom' => 'Modifier un mouvement de stock', 'module' => 'stock'],
+            ['code' => 'stock.delete', 'nom' => 'Supprimer un mouvement de stock', 'module' => 'stock'],
+            ['code' => 'stock.lot.merge', 'nom' => 'Fusionner des lots de stock', 'module' => 'stock'],
+
+            // Rapports
+            ['code' => 'report.view', 'nom' => 'Voir les rapports', 'module' => 'rapport'],
+
+            // Journal d'activité
+            ['code' => 'audit.view', 'nom' => 'Voir le journal d\'activité', 'module' => 'audit'],
+
+            // Configuration
+            ['code' => 'configuration.manage', 'nom' => 'Gérer la configuration entreprise', 'module' => 'configuration'],
+
+            // Inventaires physiques
+            ['code' => 'inventaire.view', 'nom' => 'Voir les inventaires', 'module' => 'inventaire'],
+            ['code' => 'inventaire.create', 'nom' => 'Créer/saisir un inventaire', 'module' => 'inventaire'],
+            ['code' => 'inventaire.valider', 'nom' => 'Valider un inventaire (génère les ajustements)', 'module' => 'inventaire'],
+
+            // Clients
+            ['code' => 'client.view', 'nom' => 'Voir les clients', 'module' => 'client'],
+            ['code' => 'client.manage', 'nom' => 'Gérer les clients', 'module' => 'client'],
+
+            // Ventes
+            ['code' => 'vente.view', 'nom' => 'Voir les ventes', 'module' => 'vente'],
+            ['code' => 'vente.create', 'nom' => 'Créer une vente / encaisser', 'module' => 'vente'],
+            ['code' => 'vente.annuler', 'nom' => 'Créer un avoir / annuler une vente', 'module' => 'vente'],
+
+            // Caisse
+            ['code' => 'caisse.manage', 'nom' => 'Gérer les sessions de caisse', 'module' => 'caisse'],
+        ];
+
+        foreach ($permissions as $permission) {
+            Permission::updateOrCreate(
+                ['code' => $permission['code']],
+                $permission
+            );
+        }
+    }
+}

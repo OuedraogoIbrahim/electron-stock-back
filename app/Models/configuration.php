@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable([
+    'entreprise_id',
+    'mode_authentification_hors_ligne',
+    'duree_tolerance_token_expire_heures',
+    'devise_defaut',
+    'format_date',
+    'seuil_alerte_stock_defaut',
+    'methode_valorisation_stock',
+    'autoriser_stock_negatif',
+    'seuil_alerte_ecart_inventaire_pourcentage',
+    'sessions_caisse_obligatoires',
+    'prefixe_numero_vente',
+    'gestion_clients_activee',
+])]
+class Configuration extends Model
+{
+    use HasFactory;
+
+    public function entreprise(): BelongsTo
+    {
+        return $this->belongsTo(Entreprise::class);
+    }
+}

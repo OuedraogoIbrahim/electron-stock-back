@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable([
+    'entreprise_id', 'entrepot_id', 'user_id', 'statut',
+    'montant_initial', 'montant_final_theorique', 'montant_final_compte', 'ecart',
+    'date_ouverture', 'date_fermeture',
+])]
+class SessionCaisse extends Model
+{
+    use HasFactory;
+
+    protected $table = 'sessions_caisse';
+
+    protected function casts(): array
+    {
+        return [
+            'montant_initial'          => 'decimal:2',
+            'montant_final_theorique'  => 'decimal:2',
+            'montant_final_compte'     => 'decimal:2',
+            'ecart'                    => 'decimal:2',
+            'date_ouverture'           => 'datetime',
+            'date_fermeture'           => 'datetime',
+        ];
+    }
+
+    public function entreprise(): BelongsTo
+    {
+        return $this->belongsTo(Entreprise::class);
+    }
+
+    public function entrepot(): BelongsTo
+    {
+        return $this->belongsTo(Entrepot::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function ventes(): HasMany
+    {
+        return $this->hasMany(Vente::class);
+    }
+}
