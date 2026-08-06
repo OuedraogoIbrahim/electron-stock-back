@@ -64,6 +64,7 @@ class VenteController extends Controller
             'lignes.*.prix_unitaire'=> 'required|numeric|min:0',
             'lignes.*.remise_type'  => 'nullable|in:montant,pourcentage',
             'lignes.*.remise_valeur'=> 'nullable|numeric|min:0',
+            'lignes.*.lot_id'      => 'nullable|integer|exists:stock_lots,id',
             'paiements'             => 'nullable|array',
             'paiements.*.mode_paiement' => 'required_with:paiements|in:especes,mobile_money,carte,virement,credit',
             'paiements.*.montant'   => 'required_with:paiements|numeric|min:0',

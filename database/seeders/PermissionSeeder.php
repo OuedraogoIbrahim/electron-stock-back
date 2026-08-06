@@ -57,6 +57,15 @@ class PermissionSeeder extends Seeder
 
             // Caisse
             ['code' => 'caisse.manage', 'nom' => 'Gérer les sessions de caisse', 'module' => 'caisse'],
+
+            // Fournisseurs
+            ['code' => 'fournisseur.view', 'nom' => 'Voir les fournisseurs', 'module' => 'fournisseur'],
+            ['code' => 'fournisseur.manage', 'nom' => 'Gérer les fournisseurs', 'module' => 'fournisseur'],
+
+            // Réceptions fournisseurs
+            ['code' => 'reception.view', 'nom' => 'Voir les réceptions fournisseur', 'module' => 'fournisseur'],
+            ['code' => 'reception.create', 'nom' => 'Enregistrer une réception fournisseur', 'module' => 'fournisseur'],
+            ['code' => 'reception.paiement', 'nom' => 'Enregistrer un paiement fournisseur', 'module' => 'fournisseur'],
         ];
 
         foreach ($permissions as $permission) {

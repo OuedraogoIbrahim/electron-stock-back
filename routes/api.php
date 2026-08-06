@@ -24,5 +24,6 @@ require __DIR__ .'/entreprise/Inventaire.php';
 require __DIR__ .'/entreprise/Client.php';
 require __DIR__ .'/entreprise/Caisse.php';
 require __DIR__ .'/entreprise/Vente.php';
+require __DIR__ .'/entreprise/Fournisseur.php';
 
 // ***********************

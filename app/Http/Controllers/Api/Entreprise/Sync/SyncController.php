@@ -16,6 +16,8 @@ use App\Models\VarianteProduit;
 use App\Models\Client;
 use App\Models\SessionCaisse;
 use App\Models\Vente;
+use App\Models\Fournisseur;
+use App\Models\ReceptionFournisseur;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -99,6 +101,16 @@ class SyncController extends Controller
         $ventesUpdatedAt = $ventesQuery->max('created_at');
         $ventesCount = $ventesQuery->count();
 
+        // 13. Fournisseurs
+        $fournisseursQuery = Fournisseur::where('entreprise_id', $entrepriseId);
+        $fournisseursUpdatedAt = $fournisseursQuery->max('updated_at');
+        $fournisseursCount = $fournisseursQuery->count();
+
+        // 14. Réceptions fournisseurs (created_at — immuable)
+        $receptionsQuery = ReceptionFournisseur::where('entreprise_id', $entrepriseId);
+        $receptionsUpdatedAt = $receptionsQuery->max('created_at');
+        $receptionsCount = $receptionsQuery->count();
+
         return response()->json([
             'data' => [
                 'configuration' => [
@@ -153,7 +165,205 @@ class SyncController extends Controller
                     'updated_at' => $ventesUpdatedAt ? \Carbon\Carbon::parse($ventesUpdatedAt)->toIso8601String() : null,
                     'count'      => $ventesCount,
                 ],
+                'fournisseurs' => [
+                    'updated_at' => $fournisseursUpdatedAt ? \Carbon\Carbon::parse($fournisseursUpdatedAt)->toIso8601String() : null,
+                    'count'      => $fournisseursCount,
+                ],
+                'receptions_fournisseur' => [
+                    'updated_at' => $receptionsUpdatedAt ? \Carbon\Carbon::parse($receptionsUpdatedAt)->toIso8601String() : null,
+                    'count'      => $receptionsCount,
+                ],
             ],
         ]);
+    }
+
+    /**
+     * POST /entreprise/sync/fournisseurs
+     * Synchronise les fournisseurs créés en mode offline
+     */
+    public function syncFournisseurs(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'fournisseurs' => 'required|array',
+            'fournisseurs.*.id_local' => 'required|string',
+            'fournisseurs.*.nom' => 'required|string|max:150',
+            'fournisseurs.*.telephone' => 'nullable|string|max:20',
+            'fournisseurs.*.email' => 'nullable|email|max:150',
+            'fournisseurs.*.adresse' => 'nullable|string',
+            'fournisseurs.*.actif' => 'required|boolean',
+            'fournisseurs.*.created_at' => 'required|date',
+        ]);
+
+        $results = [];
+        $entrepriseId = $request->user()->entreprise_id;
+
+        foreach ($validated['fournisseurs'] as $fournisseurData) {
+            try {
+                $fournisseur = Fournisseur::create([
+                    'entreprise_id' => $entrepriseId,
+                    'nom' => $fournisseurData['nom'],
+                    'telephone' => $fournisseurData['telephone'] ?? null,
+                    'email' => $fournisseurData['email'] ?? null,
+                    'adresse' => $fournisseurData['adresse'] ?? null,
+                    'actif' => $fournisseurData['actif'],
+                    'created_at' => $fournisseurData['created_at'],
+                    'updated_at' => now(),
+                ]);
+
+                $results[] = [
+                    'id_local' => $fournisseurData['id_local'],
+                    'id_distant' => $fournisseur->id,
+                    'success' => true,
+                ];
+            } catch (\Exception $e) {
+                $results[] = [
+                    'id_local' => $fournisseurData['id_local'],
+                    'success' => false,
+                    'error' => $e->getMessage(),
+                ];
+            }
+        }
+
+        return response()->json(['data' => $results]);
+    }
+
+    /**
+     * POST /entreprise/sync/receptions-fournisseur
+     * Synchronise les réceptions fournisseurs créées en mode offline
+     */
+    public function syncReceptionsFournisseur(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'receptions' => 'required|array',
+            'receptions.*.id_local' => 'required|string',
+            'receptions.*.fournisseur_id' => 'required|integer|exists:fournisseurs,id',
+            'receptions.*.entrepot_id' => 'required|integer|exists:entrepots,id',
+            'receptions.*.reference_facture' => 'nullable|string|max:150',
+            'receptions.*.remise' => 'nullable|numeric|min:0',
+            'receptions.*.montant_total' => 'required|numeric|min:0',
+            'receptions.*.statut_paiement' => 'required|in:payee,partielle,impayee',
+            'receptions.*.montant_paye' => 'required|numeric|min:0',
+            'receptions.*.user_id' => 'required|integer|exists:users,id',
+            'receptions.*.created_at' => 'required|date',
+            'receptions.*.lignes' => 'required|array',
+            'receptions.*.lignes.*.produit_id' => 'required|integer|exists:produits,id',
+            'receptions.*.lignes.*.variante_id' => 'nullable|integer|exists:variantes_produits,id',
+            'receptions.*.lignes.*.quantite' => 'required|integer|min:1',
+            'receptions.*.lignes.*.prix_achat_unitaire' => 'required|numeric|min:0',
+        ]);
+
+        $results = [];
+        $entrepriseId = $request->user()->entreprise_id;
+
+        foreach ($validated['receptions'] as $receptionData) {
+            try {
+                $reception = ReceptionFournisseur::create([
+                    'entreprise_id' => $entrepriseId,
+                    'fournisseur_id' => $receptionData['fournisseur_id'],
+                    'entrepot_id' => $receptionData['entrepot_id'],
+                    'reference_facture' => $receptionData['reference_facture'] ?? null,
+                    'remise' => $receptionData['remise'] ?? 0,
+                    'montant_total' => $receptionData['montant_total'],
+                    'statut_paiement' => $receptionData['statut_paiement'],
+                    'montant_paye' => $receptionData['montant_paye'],
+                    'user_id' => $receptionData['user_id'],
+                    'created_at' => $receptionData['created_at'],
+                ]);
+
+                // Créer les mouvements de stock pour chaque ligne
+                foreach ($receptionData['lignes'] as $ligne) {
+                    MouvementStock::create([
+                        'entreprise_id' => $entrepriseId,
+                        'produit_id' => $ligne['produit_id'],
+                        'variante_id' => $ligne['variante_id'] ?? null,
+                        'entrepot_id' => $receptionData['entrepot_id'],
+                        'type' => 'entree',
+                        'quantite' => $ligne['quantite'],
+                        'sens' => 'positif',
+                        'prix_achat_unitaire' => $ligne['prix_achat_unitaire'],
+                        'motif' => "Réception fournisseur" . ($receptionData['reference_facture'] ? " - {$receptionData['reference_facture']}" : ''),
+                        'source_type' => 'reception_fournisseur',
+                        'source_id' => $reception->id,
+                        'user_id' => $receptionData['user_id'],
+                        'created_at' => $receptionData['created_at'],
+                    ]);
+                }
+
+                $results[] = [
+                    'id_local' => $receptionData['id_local'],
+                    'id_distant' => $reception->id,
+                    'success' => true,
+                ];
+            } catch (\Exception $e) {
+                $results[] = [
+                    'id_local' => $receptionData['id_local'],
+                    'success' => false,
+                    'error' => $e->getMessage(),
+                ];
+            }
+        }
+
+        return response()->json(['data' => $results]);
+    }
+
+    /**
+     * POST /entreprise/sync/paiements-dette-fournisseur
+     * Synchronise les paiements de dettes fournisseurs créés en mode offline
+     */
+    public function syncPaiementsDetteFournisseur(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'paiements' => 'required|array',
+            'paiements.*.id_local' => 'required|string',
+            'paiements.*.reception_fournisseur_id' => 'required|integer|exists:receptions_fournisseur,id',
+            'paiements.*.montant' => 'required|numeric|min:0.01',
+            'paiements.*.mode_paiement' => 'required|in:especes,mobile_money,carte,virement',
+            'paiements.*.date_paiement' => 'required|date|before_or_equal:today',
+            'paiements.*.reference' => 'nullable|string|max:150',
+            'paiements.*.user_id' => 'required|integer|exists:users,id',
+            'paiements.*.created_at' => 'required|date',
+        ]);
+
+        $results = [];
+
+        foreach ($validated['paiements'] as $paiementData) {
+            try {
+                $paiement = \App\Models\PaiementDetteFournisseur::create([
+                    'reception_fournisseur_id' => $paiementData['reception_fournisseur_id'],
+                    'montant' => $paiementData['montant'],
+                    'mode_paiement' => $paiementData['mode_paiement'],
+                    'date_paiement' => $paiementData['date_paiement'],
+                    'reference' => $paiementData['reference'] ?? null,
+                    'user_id' => $paiementData['user_id'],
+                    'created_at' => $paiementData['created_at'],
+                ]);
+
+                // Recalculer le statut de paiement de la réception
+                $reception = ReceptionFournisseur::find($paiementData['reception_fournisseur_id']);
+                if ($reception) {
+                    $montantPaye = $reception->paiements()->sum('montant');
+                    $statut = match (true) {
+                        $montantPaye >= $reception->montant_total => 'payee',
+                        $montantPaye > 0 => 'partielle',
+                        default => 'impayee',
+                    };
+                    $reception->update(['montant_paye' => $montantPaye, 'statut_paiement' => $statut]);
+                }
+
+                $results[] = [
+                    'id_local' => $paiementData['id_local'],
+                    'id_distant' => $paiement->id,
+                    'success' => true,
+                ];
+            } catch (\Exception $e) {
+                $results[] = [
+                    'id_local' => $paiementData['id_local'],
+                    'success' => false,
+                    'error' => $e->getMessage(),
+                ];
+            }
+        }
+
+        return response()->json(['data' => $results]);
     }
 }

@@ -82,6 +82,7 @@ class VenteService
                     'entrepot_id'   => $data['entrepot_id'],
                     'type'          => 'sortie',
                     'quantite'      => $ligne['quantite'],
+                    'lot_id'        => $ligne['lot_id'] ?? null,
                     'motif'         => "Vente {$numero}",
                     'source_type'   => 'vente',
                     'source_id'     => $vente->id,

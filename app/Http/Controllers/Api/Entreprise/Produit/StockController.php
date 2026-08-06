@@ -33,6 +33,11 @@ class StockController extends Controller
             $query->where('entrepot_id', $request->entrepot_id);
         }
 
+        // Filtrer par produit
+        if ($request->filled('produit_id')) {
+            $query->where('produit_id', $request->produit_id);
+        }
+
         // Filtrer par alerte de stock
         if ($request->boolean('en_alerte')) {
             $query->select('stocks.*')
