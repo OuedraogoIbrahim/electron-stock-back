@@ -48,7 +48,7 @@ class VenteService
                 'entrepot_id'           => $data['entrepot_id'],
                 'client_id'             => $data['client_id'] ?? null,
                 'session_caisse_id'     => $data['session_caisse_id'] ?? null,
-                'numero'                => $numero,
+                'numero'                => $numero . rand(10,1000000000),
                 'type'                  => 'vente',
                 'statut'                => 'validee',
                 'sous_total'            => $sousTotal,

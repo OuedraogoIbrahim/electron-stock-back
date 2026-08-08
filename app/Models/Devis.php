@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+class Devis extends Model
+{
+    use SoftDeletes;
+
+    protected $fillable = [
+        'entreprise_id',
+        'numero',
+        'date_emission',
+        'date_validite',
+        'statut',
+        'client_comptant',
+        'client_id',
+        'facture_id',
+        'sous_total',
+        'remise_globale_type',
+        'remise_globale_valeur',
+        'total_ht',
+        'tva',
+        'total_ttc',
+        'notes',
+        'conditions_paiement',
+        'user_id',
+    ];
+
+    protected $casts = [
+        'date_emission' => 'date',
+        'date_validite' => 'date',
+        'client_comptant' => 'boolean',
+        'sous_total' => 'decimal:2',
+        'remise_globale_valeur' => 'decimal:2',
+        'total_ht' => 'decimal:2',
+        'tva' => 'decimal:2',
+        'total_ttc' => 'decimal:2',
+    ];
+
+    public function entreprise()
+    {
+        return $this->belongsTo(Entreprise::class);
+    }
+
+    public function client()
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    public function facture()
+    {
+        return $this->belongsTo(Facture::class);
+    }
+
+    public function lignes()
+    {
+        return $this->hasMany(LigneDevis::class);
+    }
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+}

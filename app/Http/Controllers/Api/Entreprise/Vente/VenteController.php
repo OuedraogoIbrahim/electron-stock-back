@@ -46,7 +46,37 @@ class VenteController extends Controller
             $query->where('type', $request->string('type'));
         }
 
-        return response()->json(['data' => $query->paginate(20)]);
+        // Calculer les totaux globaux (indépendamment de la pagination mais avec les filtres)
+        $totalsQuery = Vente::where('entreprise_id', $request->user()->entreprise_id);
+        if ($request->filled('client_id')) {
+            $totalsQuery->where('client_id', $request->integer('client_id'));
+        }
+        if ($request->filled('statut_paiement')) {
+            $totalsQuery->where('statut_paiement', $request->string('statut_paiement'));
+        }
+        if ($request->filled('entrepot_id')) {
+            $totalsQuery->where('entrepot_id', $request->integer('entrepot_id'));
+        }
+        if ($request->filled('date_debut')) {
+            $totalsQuery->whereDate('created_at', '>=', $request->string('date_debut'));
+        }
+        if ($request->filled('date_fin')) {
+            $totalsQuery->whereDate('created_at', '<=', $request->string('date_fin'));
+        }
+        if ($request->filled('type')) {
+            $totalsQuery->where('type', $request->string('type'));
+        }
+
+        $totals = [
+            'total_vente' => (float) $totalsQuery->sum('total'),
+            'total_paye' => (float) $totalsQuery->sum('montant_paye'),
+            'total_reste' => (float) ($totalsQuery->sum('total') - $totalsQuery->sum('montant_paye')),
+        ];
+
+        return response()->json([
+            'data' => $query->paginate(20),
+            'totals' => $totals,
+        ]);
     }
 
     public function store(Request $request): JsonResponse

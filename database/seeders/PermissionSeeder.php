@@ -66,6 +66,14 @@ class PermissionSeeder extends Seeder
             ['code' => 'reception.view', 'nom' => 'Voir les réceptions fournisseur', 'module' => 'fournisseur'],
             ['code' => 'reception.create', 'nom' => 'Enregistrer une réception fournisseur', 'module' => 'fournisseur'],
             ['code' => 'reception.paiement', 'nom' => 'Enregistrer un paiement fournisseur', 'module' => 'fournisseur'],
+
+            // Factures
+            ['code' => 'facture.view', 'nom' => 'Voir les factures', 'module' => 'facturation'],
+            ['code' => 'facture.manage', 'nom' => 'Gérer les factures', 'module' => 'facturation'],
+
+            // Devis
+            ['code' => 'devis.view', 'nom' => 'Voir les devis', 'module' => 'facturation'],
+            ['code' => 'devis.manage', 'nom' => 'Gérer les devis', 'module' => 'facturation'],
         ];
 
         foreach ($permissions as $permission) {

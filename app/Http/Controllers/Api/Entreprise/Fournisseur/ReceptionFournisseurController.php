@@ -42,7 +42,7 @@ class ReceptionFournisseurController extends Controller
             $query->whereDate('created_at', '<=', $request->string('date_fin'));
         }
 
-        // Calculer les totaux globaux (indépendamment de la pagination)
+        // Calculer les totaux globaux (indépendamment de la pagination mais avec les filtres)
         $totalsQuery = ReceptionFournisseur::where('entreprise_id', $request->user()->entreprise_id);
         if ($request->filled('fournisseur_id')) {
             $totalsQuery->where('fournisseur_id', $request->integer('fournisseur_id'));
@@ -58,9 +58,9 @@ class ReceptionFournisseurController extends Controller
         }
 
         $totals = [
-            'total_commande' => $totalsQuery->sum('montant_total'),
-            'total_paye' => $totalsQuery->sum('montant_paye'),
-            'total_reste' => $totalsQuery->sum('montant_total') - $totalsQuery->sum('montant_paye'),
+            'total_commande' => (float) $totalsQuery->sum('montant_total'),
+            'total_paye' => (float) $totalsQuery->sum('montant_paye'),
+            'total_reste' => (float) ($totalsQuery->sum('montant_total') - $totalsQuery->sum('montant_paye')),
         ];
         Log::info("TEST");
         return response()->json([

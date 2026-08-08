@@ -18,6 +18,8 @@ use App\Models\SessionCaisse;
 use App\Models\Vente;
 use App\Models\Fournisseur;
 use App\Models\ReceptionFournisseur;
+use App\Models\Facture;
+use App\Models\Devis;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -111,6 +113,16 @@ class SyncController extends Controller
         $receptionsUpdatedAt = $receptionsQuery->max('created_at');
         $receptionsCount = $receptionsQuery->count();
 
+        // 15. Factures
+        $facturesQuery = Facture::where('entreprise_id', $entrepriseId);
+        $facturesUpdatedAt = $facturesQuery->max('updated_at');
+        $facturesCount = $facturesQuery->count();
+
+        // 16. Devis
+        $devisQuery = Devis::where('entreprise_id', $entrepriseId);
+        $devisUpdatedAt = $devisQuery->max('updated_at');
+        $devisCount = $devisQuery->count();
+
         return response()->json([
             'data' => [
                 'configuration' => [
@@ -172,6 +184,14 @@ class SyncController extends Controller
                 'receptions_fournisseur' => [
                     'updated_at' => $receptionsUpdatedAt ? \Carbon\Carbon::parse($receptionsUpdatedAt)->toIso8601String() : null,
                     'count'      => $receptionsCount,
+                ],
+                'factures' => [
+                    'updated_at' => $facturesUpdatedAt ? \Carbon\Carbon::parse($facturesUpdatedAt)->toIso8601String() : null,
+                    'count'      => $facturesCount,
+                ],
+                'devis' => [
+                    'updated_at' => $devisUpdatedAt ? \Carbon\Carbon::parse($devisUpdatedAt)->toIso8601String() : null,
+                    'count'      => $devisCount,
                 ],
             ],
         ]);

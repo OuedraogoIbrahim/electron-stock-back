@@ -12,6 +12,7 @@ Route::get('/user', function (Request $request) {
 
 require __DIR__ .'/entreprise/Auth.php';
 require __DIR__ .'/entreprise/Configuration.php';
+require __DIR__ .'/entreprise/Entreprise.php';
 require __DIR__ .'/entreprise/Utilisateur.php';
 require __DIR__ .'/entreprise/Role.php';
 require __DIR__ .'/entreprise/Sync.php';
@@ -25,5 +26,7 @@ require __DIR__ .'/entreprise/Client.php';
 require __DIR__ .'/entreprise/Caisse.php';
 require __DIR__ .'/entreprise/Vente.php';
 require __DIR__ .'/entreprise/Fournisseur.php';
+require __DIR__ .'/entreprise/Dashboard.php';
+require __DIR__ .'/entreprise/Facturation.php';
 
 // ***********************
