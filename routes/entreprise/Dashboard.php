@@ -9,4 +9,7 @@ Route::prefix('entreprise/dashboard')->middleware('auth:sanctum')->group(functio
     Route::get('/top-produits', [DashboardController::class, 'topProduits']);
     Route::get('/repartition-paiements', [DashboardController::class, 'repartitionPaiements']);
     Route::get('/activite-recente', [DashboardController::class, 'activiteRecente']);
+    Route::get('/top-clients', [DashboardController::class, 'topClients']);
+    Route::get('/evolution-stock', [DashboardController::class, 'evolutionStock']);
+    Route::get('/repartition-categories', [DashboardController::class, 'repartitionCategories']);
 });

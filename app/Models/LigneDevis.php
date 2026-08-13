@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class LigneDevis extends Model
 {
+    protected $table = 'lignes_devis';
+
     protected $fillable = [
         'devis_id',
         'produit_id',

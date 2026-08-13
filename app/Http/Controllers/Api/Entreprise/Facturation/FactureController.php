@@ -8,6 +8,8 @@ use App\Models\Configuration;
 use App\Traits\Auditable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Laravel\Pail\ValueObjects\Origin\Console;
 
 class FactureController extends Controller
 {
@@ -32,6 +34,7 @@ class FactureController extends Controller
         }
 
         $paginator = $query->paginate(15);
+        Log::info('Factures récupérées', ['data' => $paginator->items()]);
         
         return response()->json([
             'data' => $paginator->items(),
@@ -233,47 +236,8 @@ class FactureController extends Controller
         $factures = Facture::where('entreprise_id', $request->user()->entreprise_id)
             ->where('client_id', $clientId)
             ->get();
-        
+
         return response()->json(['data' => $factures]);
-    }
-
-    public function storeLigne(Request $request, int $id): JsonResponse
-    {
-        $facture = Facture::where('entreprise_id', $request->user()->entreprise_id)->find($id);
-        
-        if (!$facture) {
-            return response()->json(['message' => 'Facture non trouvée'], 404);
-        }
-
-        $validated = $request->validate([
-            'entreprise_id' => 'required|exists:entreprises,id',
-            'produit_id' => 'required|exists:produits,id',
-            'variante_id' => 'nullable|exists:variantes,id',
-            'designation' => 'required|string',
-            'quantite' => 'required|numeric',
-            'prix_unitaire' => 'required|numeric',
-            'remise_type' => 'nullable|string',
-            'remise_valeur' => 'nullable|numeric',
-            'total_ligne' => 'required|numeric',
-        ]);
-
-        $validated['entreprise_id'] = $request->user()->entreprise_id;
-        $ligne = $facture->lignes()->create($validated);
-
-        return response()->json(['data' => $ligne], 201);
-    }
-
-    public function getLignes(Request $request, int $id): JsonResponse
-    {
-        $facture = Facture::where('entreprise_id', $request->user()->entreprise_id)->find($id);
-        
-        if (!$facture) {
-            return response()->json(['message' => 'Facture non trouvée'], 404);
-        }
-
-        $lignes = $facture->lignes()->get();
-        
-        return response()->json(['data' => $lignes]);
     }
 
     public function storePaiement(Request $request, int $id): JsonResponse
