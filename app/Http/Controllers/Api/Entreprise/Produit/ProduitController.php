@@ -65,6 +65,28 @@ class ProduitController extends Controller
     }
 
     /**
+     * GET /entreprise/produits/sync
+     * Endpoint pour la synchronisation complète (sans pagination)
+     */
+    public function sync(Request $request): JsonResponse
+    {
+        $entrepriseId = $request->user()->entreprise_id;
+
+        $produits = Produit::where('entreprise_id', $entrepriseId)
+            ->with(['categorie', 'variantes'])
+            ->latest()
+            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+
+        // Ajouter quantite_totale sur chaque produit
+        $produits->transform(function ($produit) {
+            $produit->quantite_totale = $produit->quantiteTotale();
+            return $produit;
+        });
+
+        return response()->json(['data' => $produits]);
+    }
+
+    /**
      * POST /entreprise/produits
      * Création d'un produit (et ses variantes si applicable).
      */

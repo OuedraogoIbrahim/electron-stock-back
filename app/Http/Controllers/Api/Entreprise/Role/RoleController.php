@@ -27,8 +27,6 @@ class RoleController extends Controller
             })
             ->get();
 
-            Log::info($roles);
-
         return response()->json([
             'data' => $roles,
         ]);

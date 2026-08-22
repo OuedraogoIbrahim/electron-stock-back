@@ -40,6 +40,15 @@ class EntrepriseController extends Controller
             'adresse' => 'sometimes|string|max:500',
             'telephone' => 'sometimes|string|max:50',
             'email' => 'sometimes|email|max:255',
+            // Informations légales
+            'ifu' => 'sometimes|string|max:50',
+            'rccm' => 'sometimes|string|max:100',
+            'regime_fiscal' => 'sometimes|string|max:100',
+            // Coordonnées de paiement
+            'mobile_money' => 'sometimes|string|max:50',
+            'nom_banque' => 'sometimes|string|max:255',
+            'iban' => 'sometimes|string|max:50',
+            'rib' => 'sometimes|string|max:50',
         ]);
 
         $entreprise = $request->user()->entreprise;

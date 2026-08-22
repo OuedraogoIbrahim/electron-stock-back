@@ -34,7 +34,6 @@ class FactureController extends Controller
         }
 
         $paginator = $query->paginate(15);
-        Log::info('Factures récupérées', ['data' => $paginator->items()]);
         
         return response()->json([
             'data' => $paginator->items(),
@@ -45,6 +44,17 @@ class FactureController extends Controller
                 'last_page' => $paginator->lastPage(),
             ]
         ]);
+    }
+
+    public function sync(Request $request): JsonResponse
+    {
+        // Endpoint pour la synchronisation complète (sans pagination)
+        $query = Facture::where('entreprise_id', $request->user()->entreprise_id)
+            ->with(['client:id,nom', 'vente:id,numero'])
+            ->orderByDesc('created_at')
+            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+
+        return response()->json(['data' => $query]);
     }
 
     public function show(Request $request, int $id): JsonResponse

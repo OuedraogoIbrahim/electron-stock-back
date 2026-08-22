@@ -47,36 +47,65 @@ class VenteController extends Controller
         }
 
         // Calculer les totaux globaux (indépendamment de la pagination mais avec les filtres)
-        $totalsQuery = Vente::where('entreprise_id', $request->user()->entreprise_id);
+        // Séparer les totaux pour les ventes et les avoirs
+        $totalsQueryVentes = Vente::where('entreprise_id', $request->user()->entreprise_id)
+            ->where('type', 'vente');
         if ($request->filled('client_id')) {
-            $totalsQuery->where('client_id', $request->integer('client_id'));
+            $totalsQueryVentes->where('client_id', $request->integer('client_id'));
         }
         if ($request->filled('statut_paiement')) {
-            $totalsQuery->where('statut_paiement', $request->string('statut_paiement'));
+            $totalsQueryVentes->where('statut_paiement', $request->string('statut_paiement'));
         }
         if ($request->filled('entrepot_id')) {
-            $totalsQuery->where('entrepot_id', $request->integer('entrepot_id'));
+            $totalsQueryVentes->where('entrepot_id', $request->integer('entrepot_id'));
         }
         if ($request->filled('date_debut')) {
-            $totalsQuery->whereDate('created_at', '>=', $request->string('date_debut'));
+            $totalsQueryVentes->whereDate('created_at', '>=', $request->string('date_debut'));
         }
         if ($request->filled('date_fin')) {
-            $totalsQuery->whereDate('created_at', '<=', $request->string('date_fin'));
+            $totalsQueryVentes->whereDate('created_at', '<=', $request->string('date_fin'));
         }
-        if ($request->filled('type')) {
-            $totalsQuery->where('type', $request->string('type'));
+
+        $totalsQueryAvoirs = Vente::where('entreprise_id', $request->user()->entreprise_id)
+            ->where('type', 'avoir');
+        if ($request->filled('client_id')) {
+            $totalsQueryAvoirs->where('client_id', $request->integer('client_id'));
+        }
+        if ($request->filled('statut_paiement')) {
+            $totalsQueryAvoirs->where('statut_paiement', $request->string('statut_paiement'));
+        }
+        if ($request->filled('entrepot_id')) {
+            $totalsQueryAvoirs->where('entrepot_id', $request->integer('entrepot_id'));
+        }
+        if ($request->filled('date_debut')) {
+            $totalsQueryAvoirs->whereDate('created_at', '>=', $request->string('date_debut'));
+        }
+        if ($request->filled('date_fin')) {
+            $totalsQueryAvoirs->whereDate('created_at', '<=', $request->string('date_fin'));
         }
 
         $totals = [
-            'total_vente' => (float) $totalsQuery->sum('total'),
-            'total_paye' => (float) $totalsQuery->sum('montant_paye'),
-            'total_reste' => (float) ($totalsQuery->sum('total') - $totalsQuery->sum('montant_paye')),
+            'total_vente' => (float) $totalsQueryVentes->sum('total'),
+            'total_paye' => (float) $totalsQueryVentes->sum('montant_paye'),
+            'total_reste' => (float) ($totalsQueryVentes->sum('total') - $totalsQueryVentes->sum('montant_paye')),
+            'total_avoir' => (float) $totalsQueryAvoirs->sum('total'),
         ];
 
         return response()->json([
             'data' => $query->paginate(20),
             'totals' => $totals,
         ]);
+    }
+
+    public function sync(Request $request): JsonResponse
+    {
+        // Endpoint pour la synchronisation complète (sans pagination)
+        $query = Vente::where('entreprise_id', $request->user()->entreprise_id)
+            ->with(['client:id,nom', 'entrepot:id,nom', 'user:id,nom,prenom'])
+            ->orderByDesc('created_at')
+            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+
+        return response()->json(['data' => $query]);
     }
 
     public function store(Request $request): JsonResponse

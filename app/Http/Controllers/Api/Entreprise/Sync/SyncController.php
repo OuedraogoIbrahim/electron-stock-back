@@ -22,6 +22,7 @@ use App\Models\Facture;
 use App\Models\Devis;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SyncController extends Controller
 {
@@ -385,5 +386,107 @@ class SyncController extends Controller
         }
 
         return response()->json(['data' => $results]);
+    }
+
+    /**
+     * GET /entreprise/export-complet
+     * Récupère toutes les données de la base de données associées à l'entreprise pour l'export.
+     */
+    public function exportComplet(Request $request): JsonResponse
+    {
+        $entrepriseId = $request->user()->entreprise_id;
+
+        $entreprises = DB::table('entreprises')->where('id', $entrepriseId)->get();
+        $configurations = DB::table('configurations')->where('entreprise_id', $entrepriseId)->get();
+        
+        $roles = DB::table('roles')->where(function($query) use ($entrepriseId) {
+            $query->where('est_systeme', true)
+                  ->orWhere('entreprise_id', $entrepriseId);
+        })->get();
+        
+        $roleIds = $roles->pluck('id')->toArray();
+        $rolePermissions = DB::table('role_permissions')->whereIn('role_id', $roleIds)->get();
+        
+        $permissions = DB::table('permissions')->get();
+        $users = DB::table('users')->where('entreprise_id', $entrepriseId)->get();
+        $entrepots = DB::table('entrepots')->where('entreprise_id', $entrepriseId)->get();
+        $categoriesProduits = DB::table('categories_produits')->where('entreprise_id', $entrepriseId)->get();
+        
+        $produits = DB::table('produits')->where('entreprise_id', $entrepriseId)->get();
+        $produitIds = $produits->pluck('id')->toArray();
+        
+        $variantesProduits = DB::table('variantes_produits')->whereIn('produit_id', $produitIds)->get();
+        $stocks = DB::table('stocks')->whereIn('produit_id', $produitIds)->get();
+        
+        $stockLots = DB::table('stock_lots')->where('entreprise_id', $entrepriseId)->get();
+        $clients = DB::table('clients')->where('entreprise_id', $entrepriseId)->get();
+        $fournisseurs = DB::table('fournisseurs')->where('entreprise_id', $entrepriseId)->get();
+        $sessionsCaisse = DB::table('sessions_caisse')->where('entreprise_id', $entrepriseId)->get();
+        
+        $ventes = DB::table('ventes')->where('entreprise_id', $entrepriseId)->get();
+        $venteIds = $ventes->pluck('id')->toArray();
+        
+        $lignesVente = DB::table('lignes_vente')->whereIn('vente_id', $venteIds)->get();
+        $paiementsVente = DB::table('paiements_vente')->whereIn('vente_id', $venteIds)->get();
+        
+        $mouvementsStock = DB::table('mouvements_stock')->where('entreprise_id', $entrepriseId)->get();
+        
+        $entrepotIds = $entrepots->pluck('id')->toArray();
+        $inventaires = DB::table('inventaires')->whereIn('entrepot_id', $entrepotIds)->get();
+        $inventaireIds = $inventaires->pluck('id')->toArray();
+        $lignesInventaire = DB::table('lignes_inventaire')->whereIn('inventaire_id', $inventaireIds)->get();
+        
+        $receptionsFournisseur = DB::table('receptions_fournisseur')->where('entreprise_id', $entrepriseId)->get();
+        $receptionIds = $receptionsFournisseur->pluck('id')->toArray();
+        $paiementsDetteFournisseur = DB::table('paiements_dette_fournisseur')->whereIn('reception_fournisseur_id', $receptionIds)->get();
+        
+        $factures = DB::table('factures')->where('entreprise_id', $entrepriseId)->get();
+        $factureIds = $factures->pluck('id')->toArray();
+        $lignesFacture = DB::table('lignes_facture')->whereIn('facture_id', $factureIds)->get();
+        $paiementsFacture = DB::table('paiements_facture')->whereIn('facture_id', $factureIds)->get();
+        
+        $devis = DB::table('devis')->where('entreprise_id', $entrepriseId)->get();
+        $devisIds = $devis->pluck('id')->toArray();
+        $lignesDevis = DB::table('lignes_devis')->whereIn('devis_id', $devisIds)->get();
+
+        return response()->json([
+            'meta' => [
+                'version' => '1.0',
+                'type' => 'online',
+                'exported_at' => now()->toIso8601String(),
+                'entreprise_id' => $entrepriseId,
+            ],
+            'data' => [
+                'entreprises' => $entreprises,
+                'configurations' => $configurations,
+                'roles' => $roles,
+                'permissions' => $permissions,
+                'role_permissions' => $rolePermissions,
+                'users' => $users,
+                'entrepots' => $entrepots,
+                'categories_produits' => $categoriesProduits,
+                'produits' => $produits,
+                'variantes_produits' => $variantesProduits,
+                'stocks' => $stocks,
+                'stock_lots' => $stockLots,
+                'clients' => $clients,
+                'fournisseurs' => $fournisseurs,
+                'sessions_caisse' => $sessionsCaisse,
+                'ventes' => $ventes,
+                'lignes_vente' => $lignesVente,
+                'paiements_vente' => $paiementsVente,
+                'mouvements_stock' => $mouvementsStock,
+                'inventaires' => $inventaires,
+                'lignes_inventaire' => $lignesInventaire,
+                'receptions_fournisseur' => $receptionsFournisseur,
+                'lignes_reception_fournisseur' => [],
+                'paiements_dette_fournisseur' => $paiementsDetteFournisseur,
+                'factures' => $factures,
+                'lignes_facture' => $lignesFacture,
+                'paiements_facture' => $paiementsFacture,
+                'devis' => $devis,
+                'lignes_devis' => $lignesDevis,
+            ],
+        ]);
     }
 }

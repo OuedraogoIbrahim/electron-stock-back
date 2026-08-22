@@ -22,8 +22,9 @@ class DashboardController extends Controller
         $entreprisesId = $request->user()->entreprise_id;
         $entrepotId = $request->filled('entrepot_id') ? $request->integer('entrepot_id') : null;
 
-        // Chiffre d'affaires
-        $ventesQuery = Vente::where('entreprise_id', $entreprisesId);
+        // Chiffre d'affaires - exclure les avoirs
+        $ventesQuery = Vente::where('entreprise_id', $entreprisesId)
+            ->where('type', 'vente');
         if ($entrepotId) {
             $ventesQuery->where('entrepot_id', $entrepotId);
         }
@@ -32,11 +33,11 @@ class DashboardController extends Controller
         $caSemaine = (float) $ventesQuery->clone()->whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()])->sum('total');
         $caMois = (float) $ventesQuery->clone()->whereMonth('created_at', now()->month)->whereYear('created_at', now()->year)->sum('total');
 
-        // Montants payés et impayés du mois
+        // Montants payés et impayés du mois - exclure les avoirs
         $payeMois = (float) $ventesQuery->clone()->whereMonth('created_at', now()->month)->whereYear('created_at', now()->year)->sum('montant_paye');
         $impayeMois = $caMois - $payeMois;
 
-        // Nombre de ventes
+        // Nombre de ventes - exclure les avoirs
         $nbVentesAujourdhui = $ventesQuery->clone()->whereDate('created_at', today())->count();
         $nbVentesSemaine = $ventesQuery->clone()->whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()])->count();
         $nbVentesMois = $ventesQuery->clone()->whereMonth('created_at', now()->month)->whereYear('created_at', now()->year)->count();
@@ -85,7 +86,8 @@ class DashboardController extends Controller
         $entrepotId = $request->filled('entrepot_id') ? $request->integer('entrepot_id') : null;
         $periode = $request->get('periode', '7jours'); // '7jours', '30jours' ou '90jours'
 
-        $query = Vente::where('entreprise_id', $entreprisesId);
+        $query = Vente::where('entreprise_id', $entreprisesId)
+            ->where('type', 'vente');
         if ($entrepotId) {
             $query->where('entrepot_id', $entrepotId);
         }
@@ -179,8 +181,9 @@ class DashboardController extends Controller
         $entreprisesId = $request->user()->entreprise_id;
         $entrepotId = $request->filled('entrepot_id') ? $request->integer('entrepot_id') : null;
 
-        // Dernières ventes
+        // Dernières ventes - exclure les avoirs
         $ventesQuery = Vente::where('entreprise_id', $entreprisesId)
+            ->where('type', 'vente')
             ->with(['client:id,nom', 'entrepot:id,nom'])
             ->orderByDesc('created_at')
             ->limit(5);

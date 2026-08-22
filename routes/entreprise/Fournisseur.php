@@ -14,6 +14,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Réceptions fournisseurs
     Route::get('/entreprise/receptions-fournisseur', [ReceptionFournisseurController::class, 'index'])->middleware('permission:reception.view');
+    Route::get('/entreprise/receptions-fournisseur/sync', [ReceptionFournisseurController::class, 'sync'])->middleware('permission:reception.view');
     Route::post('/entreprise/receptions-fournisseur', [ReceptionFournisseurController::class, 'store'])->middleware('permission:reception.create');
     Route::get('/entreprise/receptions-fournisseur/{id}', [ReceptionFournisseurController::class, 'show'])->middleware('permission:reception.view');
     Route::post('/entreprise/receptions-fournisseur/{id}/paiements', [ReceptionFournisseurController::class, 'ajouterPaiement'])->middleware('permission:reception.paiement');

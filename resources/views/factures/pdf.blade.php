@@ -390,6 +390,13 @@
           <p>{{ $entreprise->adresse ?? '' }}<br>
           {{ $entreprise->telephone ?? '' }} </p>
           <p>{{ $entreprise->email ?? '' }}</p>
+          @if($entreprise->ifu || $entreprise->rccm)
+          <p style="font-size: 11px; margin-top: 8px;">
+            @if($entreprise->ifu)IFU: {{ $entreprise->ifu }}@endif
+            @if($entreprise->ifu && $entreprise->rccm) — @endif
+            @if($entreprise->rccm)RCCM: {{ $entreprise->rccm }}@endif
+          </p>
+          @endif
         </td>
         <td class="meta meta-cell">
           <div class="eyebrow">Facture</div>
@@ -501,9 +508,20 @@
           <div class="note">
             <span class="label">Modalités de paiement</span>
             {{ $facture->conditions_paiement ?? 'Paiement à réception de facture' }}
-            @if($entreprise && $entreprise->iban)
+            @if($entreprise && ($entreprise->iban || $entreprise->mobile_money || $entreprise->nom_banque))
             <br><br>
-            <strong>IBAN :</strong> {{ $entreprise->iban }}
+            @if($entreprise->mobile_money)
+            <strong>Mobile Money :</strong> {{ $entreprise->mobile_money }}<br>
+            @endif
+            @if($entreprise->nom_banque)
+            <strong>Banque :</strong> {{ $entreprise->nom_banque }}<br>
+            @endif
+            @if($entreprise->iban)
+            <strong>IBAN :</strong> {{ $entreprise->iban }}<br>
+            @endif
+            @if($entreprise->rib)
+            <strong>RIB :</strong> {{ $entreprise->rib }}
+            @endif
             @endif
           </div>
         </td>

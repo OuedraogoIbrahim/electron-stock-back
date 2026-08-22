@@ -20,8 +20,6 @@ class FournisseurController extends Controller
             ->orderBy('nom')
             ->get();
 
-        Log::info($fournisseurs);
-
         return response()->json(['data' => $fournisseurs]);
     }
 

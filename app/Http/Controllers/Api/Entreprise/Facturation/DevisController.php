@@ -43,6 +43,22 @@ class DevisController extends Controller
         return response()->json(['data' => $query->paginate(50)->items()]);
     }
 
+    public function sync(Request $request): JsonResponse
+    {
+        // Endpoint pour la synchronisation complète (sans pagination)
+        $query = Devis::query();
+
+        if ($request->user()->entreprise_id) {
+            $query->where('entreprise_id', $request->user()->entreprise_id);
+        }
+
+        $query->with(['client', 'facture', 'lignes', 'user'])
+            ->orderByDesc('created_at')
+            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+
+        return response()->json(['data' => $query]);
+    }
+
     public function show(Request $request, int $id): JsonResponse
     {
         $devis = Devis::where('entreprise_id', $request->user()->entreprise_id)

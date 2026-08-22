@@ -16,6 +16,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Produits — Lecture : produit.view, Actions granulaires
     Route::get('/entreprise/produits',            [ProduitController::class, 'index'])->middleware('permission:produit.view');
+    Route::get('/entreprise/produits/sync',       [ProduitController::class, 'sync'])->middleware('permission:produit.view');
     Route::get('/entreprise/produits/{id}',       [ProduitController::class, 'show'])->middleware('permission:produit.view');
     Route::post('/entreprise/produits',           [ProduitController::class, 'store'])->middleware('permission:produit.create');
     Route::put('/entreprise/produits/{id}',       [ProduitController::class, 'update'])->middleware('permission:produit.update');

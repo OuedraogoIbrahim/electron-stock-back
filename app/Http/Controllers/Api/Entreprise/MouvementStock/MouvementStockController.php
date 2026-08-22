@@ -124,6 +124,33 @@ class MouvementStockController extends Controller
     }
 
     /**
+     * GET /entreprise/mouvements-stock/sync
+     *
+     * Endpoint pour la synchronisation complète (sans pagination)
+     */
+    public function sync(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $user->hasPermission('stock.view')) {
+            return response()->json(['message' => 'Action non autorisée.'], 403);
+        }
+
+        $mouvements = MouvementStock::where('entreprise_id', $user->entreprise_id)
+            ->with([
+                'produit:id,nom,code_barre',
+                'variante:id,nom',
+                'entrepot:id,nom',
+                'entrepotDestination:id,nom',
+                'user:id,prenom,nom',
+            ])
+            ->orderBy('created_at', 'desc')
+            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+
+        return response()->json(['data' => $mouvements]);
+    }
+
+    /**
      * GET /entreprise/mouvements-stock/{id}
      *
      * Détail complet d'un mouvement avec toutes ses relations.

@@ -62,7 +62,6 @@ class ReceptionFournisseurController extends Controller
             'total_paye' => (float) $totalsQuery->sum('montant_paye'),
             'total_reste' => (float) ($totalsQuery->sum('montant_total') - $totalsQuery->sum('montant_paye')),
         ];
-        Log::info("TEST");
         return response()->json([
             'data' => $query->paginate(20),
             'totals' => $totals,
@@ -111,6 +110,23 @@ class ReceptionFournisseurController extends Controller
                 'montant_paye'    => $reception->montant_paye,
             ],
         ], 201);
+    }
+
+    public function sync(Request $request): JsonResponse
+    {
+        // Endpoint pour la synchronisation complète (sans pagination)
+        $query = ReceptionFournisseur::where('entreprise_id', $request->user()->entreprise_id)
+            ->with([
+                'fournisseur:id,nom',
+                'entrepot:id,nom',
+                'user:id,nom,prenom',
+            ])
+            ->orderByDesc('created_at')
+            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+
+        return response()->json([
+            'data' => $query,
+        ]);
     }
 
     public function show(Request $request, int $id): JsonResponse

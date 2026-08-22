@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
-#[Fillable(['nom', 'logo', 'adresse', 'telephone', 'email', 'actif'])]
+#[Fillable(['nom', 'logo', 'adresse', 'telephone', 'email', 'actif', 'ifu', 'rccm', 'regime_fiscal', 'mobile_money', 'nom_banque', 'iban', 'rib'])]
 class Entreprise extends Model
 {
     use HasFactory;

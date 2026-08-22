@@ -10,6 +10,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Factures
     Route::post('/entreprise/factures', [FactureController::class, 'store'])->middleware('permission:facture.manage');
     Route::get('/entreprise/factures', [FactureController::class, 'index'])->middleware('permission:facture.view');
+    Route::get('/entreprise/factures/sync', [FactureController::class, 'sync'])->middleware('permission:facture.view');
     Route::get('/entreprise/factures/{id}', [FactureController::class, 'show'])->middleware('permission:facture.view');
     Route::put('/entreprise/factures/{id}', [FactureController::class, 'update'])->middleware('permission:facture.manage');
     Route::delete('/entreprise/factures/{id}', [FactureController::class, 'destroy'])->middleware('permission:facture.manage');
@@ -22,6 +23,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Devis
     Route::post('/entreprise/devis', [DevisController::class, 'store'])->middleware('permission:devis.manage');
     Route::get('/entreprise/devis', [DevisController::class, 'index'])->middleware('permission:devis.view');
+    Route::get('/entreprise/devis/sync', [DevisController::class, 'sync'])->middleware('permission:devis.view');
     Route::get('/entreprise/devis/{id}', [DevisController::class, 'show'])->middleware('permission:devis.view');
     Route::put('/entreprise/devis/{id}', [DevisController::class, 'update'])->middleware('permission:devis.manage');
     Route::delete('/entreprise/devis/{id}', [DevisController::class, 'destroy'])->middleware('permission:devis.manage');
