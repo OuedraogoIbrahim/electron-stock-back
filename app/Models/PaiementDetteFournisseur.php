@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'reception_fournisseur_id', 'montant', 'mode_paiement', 'date_paiement', 'reference', 'user_id', 'created_at',
+    'reception_fournisseur_id', 'id_local', 'montant', 'mode_paiement', 'date_paiement', 'reference', 'user_id', 'created_at',
 ])]
 class PaiementDetteFournisseur extends Model
 {

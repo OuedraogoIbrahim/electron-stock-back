@@ -5,15 +5,22 @@ namespace App\Http\Controllers\Api\Entreprise\Facturation;
 use App\Http\Controllers\Controller;
 use App\Models\Facture;
 use App\Models\Configuration;
+use App\Rules\ExisteDansEntreprise;
+use App\Services\NumerotationService;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Laravel\Pail\ValueObjects\Origin\Console;
 
 class FactureController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
+
+    public function __construct(private NumerotationService $numerotation) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -73,11 +80,21 @@ class FactureController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'vente_id' => 'required|exists:ventes,id',
+            'id_local' => 'nullable|string|max:64',
+            'vente_id' => ['required', new ExisteDansEntreprise('ventes')],
             'date_echeance' => 'nullable|date',
             'notes' => 'nullable|string',
             'conditions_paiement' => 'nullable|string',
         ]);
+
+        // Rejeu d'un item de synchronisation : la facture existe déjà.
+        if ($existante = $this->trouverParIdLocal(Facture::class, $validated['id_local'] ?? null, ['entreprise_id' => $request->user()->entreprise_id])) {
+            return response()->json([
+                'message' => 'Facture déjà créée (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data' => $existante->load('lignes'),
+            ]);
+        }
 
         $vente = \App\Models\Vente::with('lignes')->find($validated['vente_id']);
         
@@ -90,29 +107,12 @@ class FactureController extends Controller
         }
 
         // Vérifier si une facture existe déjà pour cette vente
-        $existingFacture = Facture::where('vente_id', $vente->id)->first();
+        $existingFacture = Facture::where('entreprise_id', $request->user()->entreprise_id)
+            ->where('vente_id', $vente->id)
+            ->first();
         if ($existingFacture) {
             return response()->json(['message' => 'Une facture existe déjà pour cette vente', 'data' => $existingFacture], 409);
         }
-
-        // Générer le numéro de facture
-        $config = \App\Models\Configuration::where('entreprise_id', $request->user()->entreprise_id)->first();
-        $prefixe = $config->prefixe_numero_facture ?? 'FAC';
-        $mois = date('Ym');
-        
-        $dernierNumero = Facture::where('entreprise_id', $request->user()->entreprise_id)
-            ->where('numero', 'like', "$prefixe-$mois-%")
-            ->orderBy('numero', 'desc')
-            ->first();
-        
-        if ($dernierNumero) {
-            $numeroPart = explode('-', $dernierNumero->numero)[2];
-            $nouveauNumero = (int)$numeroPart + 1;
-        } else {
-            $nouveauNumero = 1;
-        }
-        
-        $numero = "$prefixe-$mois-" . str_pad($nouveauNumero, 4, '0', STR_PAD_LEFT);
 
         // Calculer les totaux depuis les lignes de vente
         $sousTotal = $vente->lignes->sum('total_ligne');
@@ -121,43 +121,49 @@ class FactureController extends Controller
         $tva = 0; // Pour l'instant TVA à 0
         $totalTTC = $totalHT + $tva;
 
-        // Créer la facture
-        $facture = Facture::create([
-            'entreprise_id' => $request->user()->entreprise_id,
-            'vente_id' => $vente->id,
-            'numero' => $numero,
-            'date_emission' => now(),
-            'date_echeance' => $validated['date_echeance'] ?? null,
-            'statut' => 'envoyee',
-            'client_comptant' => !$vente->client_id,
-            'client_id' => $vente->client_id,
-            'sous_total' => $sousTotal,
-            'remise_globale_type' => $vente->remise_globale_type,
-            'remise_globale_valeur' => $vente->remise_globale_valeur,
-            'total_ht' => $totalHT,
-            'tva' => $tva,
-            'total_ttc' => $totalTTC,
-            'statut_paiement' => $vente->statut_paiement,
-            'montant_paye' => $vente->montant_paye,
-            'notes' => $validated['notes'] ?? null,
-            'conditions_paiement' => $validated['conditions_paiement'] ?? null,
-            'user_id' => $request->user()->id,
-        ]);
-
-        // Créer automatiquement les lignes de facture depuis les lignes de vente
-        foreach ($vente->lignes as $ligneVente) {
-            $facture->lignes()->create([
+        // Facture + lignes dans une seule transaction : la réservation du numéro
+        // est annulée avec le reste si la création échoue (séquence sans trou).
+        $facture = DB::transaction(function () use ($request, $vente, $validated, $sousTotal, $totalHT, $tva, $totalTTC) {
+            $facture = Facture::create([
                 'entreprise_id' => $request->user()->entreprise_id,
-                'produit_id' => $ligneVente->produit_id,
-                'variante_id' => $ligneVente->variante_id,
-                'designation' => $ligneVente->produit->nom ?? 'Produit #' . $ligneVente->produit_id,
-                'quantite' => $ligneVente->quantite,
-                'prix_unitaire' => $ligneVente->prix_unitaire,
-                'remise_type' => $ligneVente->remise_type,
-                'remise_valeur' => $ligneVente->remise_valeur,
-                'total_ligne' => $ligneVente->total_ligne,
+                'id_local' => $validated['id_local'] ?? null,
+                'vente_id' => $vente->id,
+                'numero' => $this->numerotation->suivant($request->user()->entreprise_id, 'facture'),
+                'date_emission' => now(),
+                'date_echeance' => $validated['date_echeance'] ?? null,
+                'statut' => 'envoyee',
+                'client_comptant' => !$vente->client_id,
+                'client_id' => $vente->client_id,
+                'sous_total' => $sousTotal,
+                'remise_globale_type' => $vente->remise_globale_type,
+                'remise_globale_valeur' => $vente->remise_globale_valeur,
+                'total_ht' => $totalHT,
+                'tva' => $tva,
+                'total_ttc' => $totalTTC,
+                'statut_paiement' => $vente->statut_paiement,
+                'montant_paye' => $vente->montant_paye,
+                'notes' => $validated['notes'] ?? null,
+                'conditions_paiement' => $validated['conditions_paiement'] ?? null,
+                'user_id' => $request->user()->id,
             ]);
-        }
+
+            // Créer automatiquement les lignes de facture depuis les lignes de vente
+            foreach ($vente->lignes as $ligneVente) {
+                $facture->lignes()->create([
+                    'entreprise_id' => $request->user()->entreprise_id,
+                    'produit_id' => $ligneVente->produit_id,
+                    'variante_id' => $ligneVente->variante_id,
+                    'designation' => $ligneVente->produit->nom ?? 'Produit #' . $ligneVente->produit_id,
+                    'quantite' => $ligneVente->quantite,
+                    'prix_unitaire' => $ligneVente->prix_unitaire,
+                    'remise_type' => $ligneVente->remise_type,
+                    'remise_valeur' => $ligneVente->remise_valeur,
+                    'total_ligne' => $ligneVente->total_ligne,
+                ]);
+            }
+
+            return $facture;
+        });
 
         static::logSuccess('create', 'Facture', $facture->id, null, $facture->toArray());
 
@@ -213,23 +219,9 @@ class FactureController extends Controller
 
     public function getNextNumero(Request $request): JsonResponse
     {
-        $config = Configuration::where('entreprise_id', $request->user()->entreprise_id)->first();
-        $prefixe = $config->prefixe_numero_facture ?? 'FAC';
-        $mois = date('Ym');
-        
-        $dernierNumero = Facture::where('entreprise_id', $request->user()->entreprise_id)
-            ->where('numero', 'like', "$prefixe-$mois-%")
-            ->orderBy('numero', 'desc')
-            ->first();
-        
-        if ($dernierNumero) {
-            $numeroPart = explode('-', $dernierNumero->numero)[2];
-            $nouveauNumero = (int)$numeroPart + 1;
-        } else {
-            $nouveauNumero = 1;
-        }
-        
-        return response()->json(['data' => "$prefixe-$mois-" . str_pad($nouveauNumero, 4, '0', STR_PAD_LEFT)]);
+        return response()->json([
+            'data' => $this->numerotation->apercu($request->user()->entreprise_id, 'facture'),
+        ]);
     }
 
     public function getByVenteId(Request $request, int $venteId): JsonResponse
@@ -258,8 +250,11 @@ class FactureController extends Controller
             return response()->json(['message' => 'Facture non trouvée'], 404);
         }
 
+        // `entreprise_id` n'est **pas** validé ici : le client n'a pas à le fournir.
+        // Il était exigé puis systématiquement écrasé quelques lignes plus bas par
+        // celui du porteur du token (B5) — le garder n'aurait servi qu'à laisser
+        // croire que la valeur envoyée compte.
         $validated = $request->validate([
-            'entreprise_id' => 'required|exists:entreprises,id',
             'mode_paiement' => 'required|string',
             'montant' => 'required|numeric',
             'reference' => 'nullable|string',

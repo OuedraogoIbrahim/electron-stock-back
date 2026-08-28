@@ -6,12 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\Vente;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class ClientController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     public function index(Request $request): JsonResponse
     {
@@ -26,6 +28,7 @@ class ClientController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'id_local'      => 'nullable|string|max:64',
             'nom'           => 'required|string|max:150',
             'telephone'     => 'nullable|string|max:30',
             'email'         => 'nullable|email|max:150',
@@ -35,7 +38,21 @@ class ClientController extends Controller
         ]);
 
         $validated['entreprise_id'] = $request->user()->entreprise_id;
-        $client = Client::create($validated);
+
+        [$client, $rejeu] = $this->creerIdempotent(
+            Client::class,
+            $validated['id_local'] ?? null,
+            ['entreprise_id' => $validated['entreprise_id']],
+            fn () => Client::create($validated),
+        );
+
+        if ($rejeu) {
+            return response()->json([
+                'message'    => 'Client déjà créé (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $client,
+            ]);
+        }
 
         static::logSuccess('create', 'Client', $client->id, null, $client->toArray());
 

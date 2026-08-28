@@ -7,12 +7,14 @@ use App\Http\Requests\MouvementStockRequest;
 use App\Models\MouvementStock;
 use App\Services\MouvementStockService;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class MouvementStockController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     public function __construct(private MouvementStockService $service)
     {
@@ -37,7 +39,22 @@ class MouvementStockController extends Controller
             'user_id'       => $user->id,
         ]);
 
-        $mouvement = $this->service->appliquer($data);
+        // Idempotence : sans cette garde, le rejeu d'un item de la file offline
+        // appliquerait le mouvement une seconde fois au stock.
+        [$mouvement, $rejeu] = $this->creerIdempotent(
+            MouvementStock::class,
+            $data['id_local'] ?? null,
+            ['entreprise_id' => $user->entreprise_id],
+            fn () => $this->service->appliquer($data),
+        );
+
+        if ($rejeu) {
+            return response()->json([
+                'message'    => 'Mouvement déjà enregistré (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $this->resumeMouvement($mouvement),
+            ]);
+        }
 
         self::logSuccess('create', 'MouvementStock', $mouvement->id, null, [
             'type'      => $mouvement->type,
@@ -48,23 +65,29 @@ class MouvementStockController extends Controller
 
         return response()->json([
             'message' => 'Mouvement de stock enregistré.',
-            'data'    => [
-                'id'                       => $mouvement->id,
-                'type'                     => $mouvement->type,
-                'produit_id'               => $mouvement->produit_id,
-                'variante_id'              => $mouvement->variante_id,
-                'entrepot_id'              => $mouvement->entrepot_id,
-                'entrepot_destination_id'  => $mouvement->entrepot_destination_id,
-                'quantite'                 => $mouvement->quantite,
-                'sens'                     => $mouvement->sens,
-                'prix_achat_unitaire'      => $mouvement->prix_achat_unitaire,
-                'cout_moyen_pondere_apres' => $mouvement->cout_moyen_pondere_apres,
-                'motif'                    => $mouvement->motif,
-                'source_type'              => $mouvement->source_type,
-                'user_id'                  => $mouvement->user_id,
-                'created_at'               => $mouvement->created_at?->toIso8601String(),
-            ],
+            'data'    => $this->resumeMouvement($mouvement),
         ], 201);
+    }
+
+    /** @return array<string, mixed> */
+    private function resumeMouvement(MouvementStock $mouvement): array
+    {
+        return [
+            'id'                       => $mouvement->id,
+            'type'                     => $mouvement->type,
+            'produit_id'               => $mouvement->produit_id,
+            'variante_id'              => $mouvement->variante_id,
+            'entrepot_id'              => $mouvement->entrepot_id,
+            'entrepot_destination_id'  => $mouvement->entrepot_destination_id,
+            'quantite'                 => $mouvement->quantite,
+            'sens'                     => $mouvement->sens,
+            'prix_achat_unitaire'      => $mouvement->prix_achat_unitaire,
+            'cout_moyen_pondere_apres' => $mouvement->cout_moyen_pondere_apres,
+            'motif'                    => $mouvement->motif,
+            'source_type'              => $mouvement->source_type,
+            'user_id'                  => $mouvement->user_id,
+            'created_at'               => $mouvement->created_at?->toIso8601String(),
+        ];
     }
 
     /**

@@ -2,15 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToEntreprise;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Devis extends Model
 {
-    use SoftDeletes;
+    use BelongsToEntreprise, SoftDeletes;
 
     protected $fillable = [
         'entreprise_id',
+        'id_local',
         'numero',
         'date_emission',
         'date_validite',

@@ -27,6 +27,7 @@ class ReceptionFournisseurService
 
             $reception = ReceptionFournisseur::create([
                 'entreprise_id' => $data['entreprise_id'],
+                'id_local' => $data['id_local'] ?? null,
                 'fournisseur_id' => $data['fournisseur_id'],
                 'entrepot_id' => $data['entrepot_id'],
                 'reference_facture' => $data['reference_facture'] ?? null,

@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Devis;
 use App\Models\Facture;
 use App\Models\Configuration;
+use App\Rules\ExisteDansEntreprise;
+use App\Services\NumerotationService;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +18,9 @@ use Illuminate\Support\Facades\Log;
 class DevisController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
+
+    public function __construct(private NumerotationService $numerotation) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -75,13 +81,13 @@ class DevisController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'numero' => 'required|string|unique:devis',
+            'id_local' => 'nullable|string|max:64',
             'date_emission' => 'required|date',
             'date_validite' => 'required|date',
             'statut' => 'string|in:brouillon,envoye,accepte,refuse,expire,transforme',
             'client_comptant' => 'boolean',
-            'client_id' => 'nullable|exists:clients,id',
-            'facture_id' => 'nullable|exists:factures,id',
+            'client_id' => ['nullable', new ExisteDansEntreprise('clients')],
+            'facture_id' => ['nullable', new ExisteDansEntreprise('factures')],
             'sous_total' => 'numeric',
             'remise_globale_type' => 'nullable|string',
             'remise_globale_valeur' => 'nullable|numeric',
@@ -91,8 +97,10 @@ class DevisController extends Controller
             'notes' => 'nullable|string',
             'conditions_paiement' => 'nullable|string',
             'lignes' => 'array',
-            'lignes.*.produit_id' => 'required|integer|min:1',
-            'lignes.*.variante_id' => 'nullable|integer|min:1',
+            // Ces deux références n'avaient **aucun** contrôle d'existence (`min:1` seul),
+            // donc pas de `exists:` à remplacer : trouvé en traitant B4, même faille.
+            'lignes.*.produit_id' => ['required', 'integer', new ExisteDansEntreprise('produits')],
+            'lignes.*.variante_id' => ['nullable', 'integer', new ExisteDansEntreprise('variantes_produits')],
             'lignes.*.designation' => 'required|string',
             'lignes.*.quantite' => 'required|numeric|min:1',
             'lignes.*.prix_unitaire' => 'required|numeric|min:0',
@@ -103,26 +111,41 @@ class DevisController extends Controller
         $validated['entreprise_id'] = $request->user()->entreprise_id;
         $validated['user_id'] = $request->user()->id;
 
-        $devis = Devis::create($validated);
-
-        // Recharger le devis avec les lignes pour s'assurer qu'elles sont bien créées
-        $devis->load('lignes');
-
-        // Créer les lignes de devis
-        if ($request->has('lignes') && is_array($request->input('lignes'))) {
-            foreach ($request->input('lignes') as $ligneData) {
-                $devis->lignes()->create([
-                    'produit_id' => $ligneData['produit_id'],
-                    'variante_id' => $ligneData['variante_id'] ?? null,
-                    'designation' => $ligneData['designation'],
-                    'quantite' => $ligneData['quantite'],
-                    'prix_unitaire' => $ligneData['prix_unitaire'],
-                    'remise_type' => $ligneData['remise_type'] ?? null,
-                    'remise_valeur' => $ligneData['remise_valeur'] ?? null,
-                    'total_ligne' => $ligneData['quantite'] * $ligneData['prix_unitaire'],
-                ]);
-            }
+        // Rejeu d'un item de synchronisation : le devis existe déjà.
+        if ($existant = $this->trouverParIdLocal(Devis::class, $validated['id_local'] ?? null, ['entreprise_id' => $validated['entreprise_id']])) {
+            return response()->json([
+                'message' => 'Devis déjà créé (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data' => $existant->load('lignes'),
+            ]);
         }
+
+        // Le numéro est attribué par le serveur. Un numéro fourni par le client
+        // contournait le compteur et n'était unique que globalement (donc un
+        // devis d'une entreprise bloquait le numéro d'une autre).
+        $devis = DB::transaction(function () use ($request, $validated) {
+            $devis = Devis::create(array_merge($validated, [
+                'numero' => $this->numerotation->suivant($request->user()->entreprise_id, 'devis'),
+            ]));
+
+            // Créer les lignes de devis
+            if ($request->has('lignes') && is_array($request->input('lignes'))) {
+                foreach ($request->input('lignes') as $ligneData) {
+                    $devis->lignes()->create([
+                        'produit_id' => $ligneData['produit_id'],
+                        'variante_id' => $ligneData['variante_id'] ?? null,
+                        'designation' => $ligneData['designation'],
+                        'quantite' => $ligneData['quantite'],
+                        'prix_unitaire' => $ligneData['prix_unitaire'],
+                        'remise_type' => $ligneData['remise_type'] ?? null,
+                        'remise_valeur' => $ligneData['remise_valeur'] ?? null,
+                        'total_ligne' => $ligneData['quantite'] * $ligneData['prix_unitaire'],
+                    ]);
+                }
+            }
+
+            return $devis;
+        });
 
         static::logSuccess('create', 'Devis', $devis->id, null, $devis->toArray());
 
@@ -175,23 +198,9 @@ class DevisController extends Controller
 
     public function getNextNumero(Request $request): JsonResponse
     {
-        $config = Configuration::where('entreprise_id', $request->user()->entreprise_id)->first();
-        $prefixe = $config->prefixe_numero_devis ?? 'DEV';
-        $mois = date('Ym');
-
-        $dernierNumero = Devis::where('entreprise_id', $request->user()->entreprise_id)
-            ->where('numero', 'like', "$prefixe-$mois-%")
-            ->orderBy('numero', 'desc')
-            ->first();
-
-        if ($dernierNumero) {
-            $numeroPart = explode('-', $dernierNumero->numero)[2];
-            $nouveauNumero = (int)$numeroPart + 1;
-        } else {
-            $nouveauNumero = 1;
-        }
-
-        return response()->json(['data' => "$prefixe-$mois-" . str_pad($nouveauNumero, 4, '0', STR_PAD_LEFT)]);
+        return response()->json([
+            'data' => $this->numerotation->apercu($request->user()->entreprise_id, 'devis'),
+        ]);
     }
 
     public function getByClientId(Request $request, int $clientId): JsonResponse
@@ -220,24 +229,8 @@ class DevisController extends Controller
 
         DB::beginTransaction();
         try {
-            // Générer le numéro de facture
-            $config = Configuration::where('entreprise_id', $request->user()->entreprise_id)->first();
-            $prefixe = $config->prefixe_numero_facture ?? 'FAC';
-            $mois = date('Ym');
-            
-            $dernierNumero = Facture::where('entreprise_id', $request->user()->entreprise_id)
-                ->where('numero', 'like', "$prefixe-$mois-%")
-                ->orderBy('numero', 'desc')
-                ->first();
-            
-            if ($dernierNumero) {
-                $numeroPart = explode('-', $dernierNumero->numero)[2];
-                $nouveauNumero = (int)$numeroPart + 1;
-            } else {
-                $nouveauNumero = 1;
-            }
-            
-            $numero = "$prefixe-$mois-" . str_pad($nouveauNumero, 4, '0', STR_PAD_LEFT);
+            // Numéro de facture réservé sur le compteur verrouillé
+            $numero = $this->numerotation->suivant($request->user()->entreprise_id, 'facture');
 
             // Créer la facture
             $facture = Facture::create([

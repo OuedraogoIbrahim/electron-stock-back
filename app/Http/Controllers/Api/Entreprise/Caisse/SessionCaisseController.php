@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\PaiementVente;
 use App\Models\SessionCaisse;
 use App\Models\Vente;
+use App\Rules\ExisteDansEntreprise;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -14,6 +16,7 @@ use Illuminate\Validation\ValidationException;
 class SessionCaisseController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     public function index(Request $request): JsonResponse
     {
@@ -47,11 +50,23 @@ class SessionCaisseController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'entrepot_id'     => 'required|integer|exists:entrepots,id',
+            'id_local'        => 'nullable|string|max:64',
+            'entrepot_id'     => ['required', 'integer', new ExisteDansEntreprise('entrepots')],
             'montant_initial' => 'required|numeric|min:0',
         ]);
 
         $entrepriseId = $request->user()->entreprise_id;
+
+        // Rejeu d'un item de synchronisation : la session a déjà été ouverte.
+        // Vérifié avant le garde-fou « session déjà ouverte », qui sinon
+        // renverrait une erreur de validation sur un simple rejeu.
+        if ($existante = $this->trouverParIdLocal(SessionCaisse::class, $validated['id_local'] ?? null, ['entreprise_id' => $entrepriseId])) {
+            return response()->json([
+                'message'    => 'Session déjà ouverte (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $existante,
+            ]);
+        }
 
         $existe = SessionCaisse::where('entreprise_id', $entrepriseId)
             ->where('entrepot_id', $validated['entrepot_id'])
@@ -66,6 +81,7 @@ class SessionCaisseController extends Controller
 
         $session = SessionCaisse::create([
             'entreprise_id'   => $entrepriseId,
+            'id_local'        => $validated['id_local'] ?? null,
             'entrepot_id'     => $validated['entrepot_id'],
             'user_id'         => $request->user()->id,
             'statut'          => 'ouverte',

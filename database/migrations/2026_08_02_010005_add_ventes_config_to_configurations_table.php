@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('configurations', function (Blueprint $table) {
-            $table->boolean('sessions_caisse_obligatoires')->default(false)->after('seuil_alerte_ecart_inventaire_pourcentage');
+            // $table->boolean('sessions_caisse_obligatoires')->default(false)->after('seuil_alerte_ecart_inventaire_pourcentage');
             $table->string('prefixe_numero_vente')->default('VTE')->after('sessions_caisse_obligatoires');
         });
     }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToEntreprise;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,12 +10,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'entreprise_id', 'fournisseur_id', 'entrepot_id', 'reference_facture',
+    'entreprise_id', 'id_local', 'fournisseur_id', 'entrepot_id', 'reference_facture',
     'remise', 'montant_total', 'statut_paiement', 'montant_paye', 'user_id', 'created_at',
 ])]
 class ReceptionFournisseur extends Model
 {
-    use HasFactory;
+    use BelongsToEntreprise, HasFactory;
 
     protected $table = 'receptions_fournisseur';
 

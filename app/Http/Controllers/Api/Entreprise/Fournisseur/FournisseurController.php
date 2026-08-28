@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Fournisseur;
 use App\Models\ReceptionFournisseur;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\Log;
 class FournisseurController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     public function index(Request $request): JsonResponse
     {
@@ -26,6 +28,7 @@ class FournisseurController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'id_local'  => 'nullable|string|max:64',
             'nom'       => 'required|string|max:150',
             'telephone' => 'nullable|string|max:30',
             'email'     => 'nullable|email|max:150',
@@ -34,7 +37,21 @@ class FournisseurController extends Controller
         ]);
 
         $validated['entreprise_id'] = $request->user()->entreprise_id;
-        $fournisseur = Fournisseur::create($validated);
+
+        [$fournisseur, $rejeu] = $this->creerIdempotent(
+            Fournisseur::class,
+            $validated['id_local'] ?? null,
+            ['entreprise_id' => $validated['entreprise_id']],
+            fn () => Fournisseur::create($validated),
+        );
+
+        if ($rejeu) {
+            return response()->json([
+                'message'    => 'Fournisseur déjà créé (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $fournisseur,
+            ]);
+        }
 
         static::logSuccess('create', 'Fournisseur', $fournisseur->id, null, $fournisseur->toArray());
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Entreprise\Utilisateur;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\ExisteDansEntreprise;
 use App\Traits\Auditable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,7 +41,7 @@ class UtilisateurController extends Controller
             'email'     => 'nullable|email|unique:users,email',
             'telephone' => 'nullable|string|unique:users,telephone',
             'password'  => 'required|string|min:8',
-            'role_id'   => 'required|exists:roles,id',
+            'role_id'   => ['required', new ExisteDansEntreprise('roles')],
         ]);
 
         // Email OU téléphone obligatoire
@@ -94,7 +95,7 @@ class UtilisateurController extends Controller
             'email'     => ['sometimes', 'nullable', 'email', Rule::unique('users', 'email')->ignore($utilisateur->id)],
             'telephone' => ['sometimes', 'nullable', 'string', Rule::unique('users', 'telephone')->ignore($utilisateur->id)],
             'password'  => 'sometimes|nullable|string|min:8',
-            'role_id'   => 'sometimes|exists:roles,id',
+            'role_id'   => ['sometimes', new ExisteDansEntreprise('roles')],
             'actif'     => 'sometimes|boolean',
         ]);
 

@@ -78,6 +78,7 @@ class MouvementStockService
             // ── Création du mouvement ─────────────────────────────────────────
             $mouvement = MouvementStock::create([
                 'entreprise_id'            => $data['entreprise_id'],
+                'id_local'                 => $data['id_local'] ?? null,
                 'produit_id'               => $data['produit_id'],
                 'variante_id'              => $data['variante_id'] ?? null,
                 'entrepot_id'              => $data['entrepot_id'],

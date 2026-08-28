@@ -20,6 +20,7 @@ use App\Models\Fournisseur;
 use App\Models\ReceptionFournisseur;
 use App\Models\Facture;
 use App\Models\Devis;
+use App\Rules\ExisteDansEntreprise;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -257,24 +258,26 @@ class SyncController extends Controller
         $validated = $request->validate([
             'receptions' => 'required|array',
             'receptions.*.id_local' => 'required|string',
-            'receptions.*.fournisseur_id' => 'required|integer|exists:fournisseurs,id',
-            'receptions.*.entrepot_id' => 'required|integer|exists:entrepots,id',
+            'receptions.*.fournisseur_id' => ['required', 'integer', new ExisteDansEntreprise('fournisseurs')],
+            'receptions.*.entrepot_id' => ['required', 'integer', new ExisteDansEntreprise('entrepots')],
             'receptions.*.reference_facture' => 'nullable|string|max:150',
             'receptions.*.remise' => 'nullable|numeric|min:0',
             'receptions.*.montant_total' => 'required|numeric|min:0',
             'receptions.*.statut_paiement' => 'required|in:payee,partielle,impayee',
             'receptions.*.montant_paye' => 'required|numeric|min:0',
-            'receptions.*.user_id' => 'required|integer|exists:users,id',
+            // `user_id` n'est plus accepté du client (B5) : l'auteur d'une réception
+            // est le porteur du token, pas un identifiant que la requête choisit.
             'receptions.*.created_at' => 'required|date',
             'receptions.*.lignes' => 'required|array',
-            'receptions.*.lignes.*.produit_id' => 'required|integer|exists:produits,id',
-            'receptions.*.lignes.*.variante_id' => 'nullable|integer|exists:variantes_produits,id',
+            'receptions.*.lignes.*.produit_id' => ['required', 'integer', new ExisteDansEntreprise('produits')],
+            'receptions.*.lignes.*.variante_id' => ['nullable', 'integer', new ExisteDansEntreprise('variantes_produits')],
             'receptions.*.lignes.*.quantite' => 'required|integer|min:1',
             'receptions.*.lignes.*.prix_achat_unitaire' => 'required|numeric|min:0',
         ]);
 
         $results = [];
         $entrepriseId = $request->user()->entreprise_id;
+        $userId = $request->user()->id;
 
         foreach ($validated['receptions'] as $receptionData) {
             try {
@@ -287,7 +290,7 @@ class SyncController extends Controller
                     'montant_total' => $receptionData['montant_total'],
                     'statut_paiement' => $receptionData['statut_paiement'],
                     'montant_paye' => $receptionData['montant_paye'],
-                    'user_id' => $receptionData['user_id'],
+                    'user_id' => $userId,
                     'created_at' => $receptionData['created_at'],
                 ]);
 
@@ -305,7 +308,7 @@ class SyncController extends Controller
                         'motif' => "Réception fournisseur" . ($receptionData['reference_facture'] ? " - {$receptionData['reference_facture']}" : ''),
                         'source_type' => 'reception_fournisseur',
                         'source_id' => $reception->id,
-                        'user_id' => $receptionData['user_id'],
+                        'user_id' => $userId,
                         'created_at' => $receptionData['created_at'],
                     ]);
                 }
@@ -336,16 +339,17 @@ class SyncController extends Controller
         $validated = $request->validate([
             'paiements' => 'required|array',
             'paiements.*.id_local' => 'required|string',
-            'paiements.*.reception_fournisseur_id' => 'required|integer|exists:receptions_fournisseur,id',
+            'paiements.*.reception_fournisseur_id' => ['required', 'integer', new ExisteDansEntreprise('receptions_fournisseur')],
             'paiements.*.montant' => 'required|numeric|min:0.01',
             'paiements.*.mode_paiement' => 'required|in:especes,mobile_money,carte,virement',
             'paiements.*.date_paiement' => 'required|date|before_or_equal:today',
             'paiements.*.reference' => 'nullable|string|max:150',
-            'paiements.*.user_id' => 'required|integer|exists:users,id',
+            // `user_id` n'est plus accepté du client (B5) : voir syncReceptionsFournisseur.
             'paiements.*.created_at' => 'required|date',
         ]);
 
         $results = [];
+        $userId = $request->user()->id;
 
         foreach ($validated['paiements'] as $paiementData) {
             try {
@@ -355,7 +359,7 @@ class SyncController extends Controller
                     'mode_paiement' => $paiementData['mode_paiement'],
                     'date_paiement' => $paiementData['date_paiement'],
                     'reference' => $paiementData['reference'] ?? null,
-                    'user_id' => $paiementData['user_id'],
+                    'user_id' => $userId,
                     'created_at' => $paiementData['created_at'],
                 ]);
 

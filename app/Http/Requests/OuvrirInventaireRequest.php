@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\ExisteDansEntreprise;
 use Illuminate\Foundation\Http\FormRequest;
 
 class OuvrirInventaireRequest extends FormRequest
@@ -14,17 +15,20 @@ class OuvrirInventaireRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'entrepot_id'  => ['required', 'integer', 'exists:entrepots,id'],
-            'categorie_id' => ['nullable', 'integer', 'exists:categories_produits,id'],
+            'id_local'     => ['nullable', 'string', 'max:64'],
+            'entrepot_id'  => ['required', 'integer', new ExisteDansEntreprise('entrepots', 'L\'entrepôt sélectionné n\'existe pas.')],
+            'categorie_id' => ['nullable', 'integer', new ExisteDansEntreprise('categories_produits')],
         ];
     }
 
+    /**
+     * Les messages `.exists` ont disparu avec les règles `exists:` :
+     * `ExisteDansEntreprise` (B4) porte désormais son propre libellé.
+     */
     public function messages(): array
     {
         return [
             'entrepot_id.required' => 'L\'entrepôt est obligatoire.',
-            'entrepot_id.exists'   => 'L\'entrepôt sélectionné n\'existe pas.',
-            'categorie_id.exists'  => 'La catégorie sélectionnée n\'existe pas.',
         ];
     }
 }

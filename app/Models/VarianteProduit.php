@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['produit_id', 'nom', 'code_barre', 'attributs', 'prix_achat', 'prix_vente', 'actif'])]
+#[Fillable(['produit_id', 'id_local', 'nom', 'code_barre', 'attributs', 'prix_achat', 'prix_vente', 'actif'])]
 class VarianteProduit extends Model
 {
     use HasFactory;

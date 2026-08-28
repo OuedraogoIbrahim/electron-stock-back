@@ -17,9 +17,9 @@ class InventaireService
      * - Capture un snapshot des quantités théoriques actuelles par ligne de stock.
      * - Si un categorie_id est fourni, ne retient que les produits de cette catégorie.
      */
-    public function ouvrir(int $entrepriseId, int $entrepotId, ?int $categorieId, int $userId): Inventaire
+    public function ouvrir(int $entrepriseId, int $entrepotId, ?int $categorieId, int $userId, ?string $idLocal = null): Inventaire
     {
-        return DB::transaction(function () use ($entrepriseId, $entrepotId, $categorieId, $userId) {
+        return DB::transaction(function () use ($entrepriseId, $entrepotId, $categorieId, $userId, $idLocal) {
 
             // Vérifier qu'il n'y a pas déjà une session active sur cet entrepôt
             $actif = Inventaire::where('entrepot_id', $entrepotId)
@@ -33,6 +33,7 @@ class InventaireService
 
             $inventaire = Inventaire::create([
                 'entreprise_id'  => $entrepriseId,
+                'id_local'       => $idLocal,
                 'entrepot_id'    => $entrepotId,
                 'categorie_id'   => $categorieId,
                 'statut'         => 'en_cours',

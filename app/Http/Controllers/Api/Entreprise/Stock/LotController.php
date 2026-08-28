@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Entreprise\Stock;
 
 use App\Http\Controllers\Controller;
 use App\Models\StockLot;
+use App\Rules\ExisteDansEntreprise;
 use App\Traits\Auditable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,11 +51,10 @@ class LotController extends Controller
         // ── Validation de la requête ──────────────────────────────────────────
         $validated = $request->validate([
             'lot_ids'   => ['required', 'array', 'min:2'],
-            'lot_ids.*' => ['required', 'integer', 'exists:stock_lots,id'],
+            'lot_ids.*' => ['required', 'integer', new ExisteDansEntreprise('stock_lots', 'Un ou plusieurs lots sélectionnés n\'existent pas.')],
         ], [
             'lot_ids.required'   => 'Sélectionnez au moins 2 lots à fusionner.',
             'lot_ids.min'        => 'Il faut au minimum 2 lots pour effectuer une fusion.',
-            'lot_ids.*.exists'   => 'Un ou plusieurs lots sélectionnés n\'existent pas.',
         ]);
 
         $lotIds = $validated['lot_ids'];

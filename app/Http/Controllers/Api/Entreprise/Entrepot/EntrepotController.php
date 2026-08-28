@@ -7,6 +7,7 @@ use App\Models\Entrepot;
 use App\Models\Produit;
 use App\Models\Stock;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 class EntrepotController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     /**
      * GET /entreprise/entrepots
@@ -34,6 +36,7 @@ class EntrepotController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'id_local' => 'nullable|string|max:64',
             'nom'     => 'required|string|max:150',
             'adresse' => 'nullable|string|max:255',
             'actif'   => 'sometimes|boolean',
@@ -43,36 +46,49 @@ class EntrepotController extends Controller
         $validated['entreprise_id'] = $entrepriseId;
         $validated['est_principal'] = false; // le principal est créé à l'inscription uniquement
 
-        $entrepot = DB::transaction(function () use ($validated, $entrepriseId) {
-            $entrepot = Entrepot::create($validated);
+        [$entrepot, $rejeu] = $this->creerIdempotent(
+            Entrepot::class,
+            $validated['id_local'] ?? null,
+            ['entreprise_id' => $entrepriseId],
+            fn () => DB::transaction(function () use ($validated, $entrepriseId) {
+                $entrepot = Entrepot::create($validated);
 
-            // Récupérer tous les produits de l'entreprise pour initialiser le stock pour ce nouvel entrepôt
-            $produits = Produit::where('entreprise_id', $entrepriseId)->with('variantes')->get();
+                // Récupérer tous les produits de l'entreprise pour initialiser le stock pour ce nouvel entrepôt
+                $produits = Produit::where('entreprise_id', $entrepriseId)->with('variantes')->get();
 
-            foreach ($produits as $produit) {
-                if ($produit->a_variantes) {
-                    // Si le produit a des variantes, créer une ligne de stock pour chaque variante
-                    foreach ($produit->variantes as $variante) {
+                foreach ($produits as $produit) {
+                    if ($produit->a_variantes) {
+                        // Si le produit a des variantes, créer une ligne de stock pour chaque variante
+                        foreach ($produit->variantes as $variante) {
+                            Stock::create([
+                                'produit_id'  => $produit->id,
+                                'variante_id' => $variante->id,
+                                'entrepot_id' => $entrepot->id,
+                                'quantite'    => 0,
+                            ]);
+                        }
+                    } else {
+                        // Sinon, créer une ligne de stock pour le produit simple
                         Stock::create([
                             'produit_id'  => $produit->id,
-                            'variante_id' => $variante->id,
+                            'variante_id' => null,
                             'entrepot_id' => $entrepot->id,
                             'quantite'    => 0,
                         ]);
                     }
-                } else {
-                    // Sinon, créer une ligne de stock pour le produit simple
-                    Stock::create([
-                        'produit_id'  => $produit->id,
-                        'variante_id' => null,
-                        'entrepot_id' => $entrepot->id,
-                        'quantite'    => 0,
-                    ]);
                 }
-            }
 
-            return $entrepot;
-        });
+                return $entrepot;
+            }),
+        );
+
+        if ($rejeu) {
+            return response()->json([
+                'message'    => 'Entrepôt déjà créé (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $entrepot,
+            ]);
+        }
 
         static::logSuccess('create', 'Entrepot', $entrepot->id, null, $entrepot->toArray());
 

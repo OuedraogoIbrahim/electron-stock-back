@@ -11,12 +11,14 @@ use App\Models\LigneInventaire;
 use App\Services\InventaireService;
 use App\Services\MouvementStockService;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class InventaireController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     public function __construct(
         private InventaireService    $service,
@@ -148,12 +150,23 @@ class InventaireController extends Controller
             return response()->json(['message' => 'Action non autorisée.'], 403);
         }
 
+        // Rejeu d'un item de synchronisation : l'inventaire a déjà été ouvert.
+        // Vérifié avant l'appel au service, qui sinon lèverait
+        // InventaireDejaActifException (409) sur un simple rejeu.
+        if ($existant = $this->trouverParIdLocal(Inventaire::class, $request->input('id_local'), ['entreprise_id' => $user->entreprise_id])) {
+            return response()->json([
+                'idempotent' => true,
+                'data'       => $this->formatInventaire($existant, true),
+            ]);
+        }
+
         try {
             $inventaire = $this->service->ouvrir(
                 entrepriseId: $user->entreprise_id,
                 entrepotId:   $request->integer('entrepot_id'),
                 categorieId:  $request->input('categorie_id'),
                 userId:       $user->id,
+                idLocal:      $request->input('id_local'),
             );
         } catch (InventaireDejaActifException $e) {
             return response()->json([

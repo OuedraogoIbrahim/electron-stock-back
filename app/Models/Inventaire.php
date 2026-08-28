@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToEntreprise;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,10 +21,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property \Carbon\Carbon   $date_ouverture
  * @property \Carbon\Carbon|null $date_cloture
  */
-#[Fillable(['entreprise_id', 'entrepot_id', 'categorie_id', 'statut', 'user_id', 'date_ouverture', 'date_cloture'])]
+#[Fillable(['entreprise_id', 'id_local', 'entrepot_id', 'categorie_id', 'statut', 'user_id', 'date_ouverture', 'date_cloture'])]
 class Inventaire extends Model
 {
-    use HasFactory;
+    use BelongsToEntreprise, HasFactory;
 
     protected function casts(): array
     {

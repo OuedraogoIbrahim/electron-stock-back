@@ -8,7 +8,9 @@ use App\Models\Entrepot;
 use App\Models\Produit;
 use App\Models\Stock;
 use App\Models\VarianteProduit;
+use App\Rules\ExisteDansEntreprise;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +20,7 @@ use Illuminate\Validation\Rule;
 class ProduitController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     /**
      * GET /entreprise/produits
@@ -95,12 +98,8 @@ class ProduitController extends Controller
         $entrepriseId = $request->user()->entreprise_id;
 
         $validated = $request->validate([
-            'categorie_id'       => [
-                'required',
-                Rule::exists('categories_produits', 'id')->where(function ($q) use ($entrepriseId) {
-                    $q->where('entreprise_id', $entrepriseId);
-                })
-            ],
+            'id_local'           => 'nullable|string|max:64',
+            'categorie_id'       => ['required', new ExisteDansEntreprise('categories_produits')],
             'nom'                => 'required|string|max:150',
             'description'        => 'nullable|string',
             'code_barre'         => [
@@ -157,7 +156,36 @@ class ProduitController extends Controller
 
         $validated['entreprise_id'] = $entrepriseId;
 
-        $result = DB::transaction(function () use ($validated, $request, $entrepriseId) {
+        [$result, $rejeu] = $this->creerIdempotent(
+            Produit::class,
+            $validated['id_local'] ?? null,
+            ['entreprise_id' => $entrepriseId],
+            fn () => $this->creerProduitAvecStocks($validated, $request, $entrepriseId),
+        );
+
+        if ($rejeu) {
+            return response()->json([
+                'message'    => 'Produit déjà créé (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $result->load(['categorie', 'variantes']),
+            ]);
+        }
+
+        static::logSuccess('create', 'Produit', $result->id, null, $result->load('variantes')->toArray());
+
+        return response()->json([
+            'message' => 'Produit créé avec succès.',
+            'data'    => $result->load(['categorie', 'variantes']),
+        ], 201);
+    }
+
+    /**
+     * Crée le produit, ses variantes et initialise le stock à 0 dans chaque
+     * entrepôt actif de l'entreprise.
+     */
+    private function creerProduitAvecStocks(array $validated, Request $request, int $entrepriseId): Produit
+    {
+        return DB::transaction(function () use ($validated, $request, $entrepriseId) {
             $produit = Produit::create($validated);
 
             // Récupérer tous les entrepôts actifs de l'entreprise pour initialiser le stock
@@ -199,13 +227,6 @@ class ProduitController extends Controller
 
             return $produit;
         });
-
-        static::logSuccess('create', 'Produit', $result->id, null, $result->load('variantes')->toArray());
-
-        return response()->json([
-            'message' => 'Produit créé avec succès.',
-            'data'    => $result->load(['categorie', 'variantes']),
-        ], 201);
     }
 
     /**
@@ -231,12 +252,7 @@ class ProduitController extends Controller
         $produit = Produit::where('entreprise_id', $entrepriseId)->findOrFail($id);
 
         $validated = $request->validate([
-            'categorie_id'       => [
-                'sometimes',
-                Rule::exists('categories_produits', 'id')->where(function ($q) use ($entrepriseId) {
-                    $q->where('entreprise_id', $entrepriseId);
-                })
-            ],
+            'categorie_id'       => ['sometimes', new ExisteDansEntreprise('categories_produits')],
             'nom'                => 'sometimes|string|max:150',
             'description'        => 'sometimes|nullable|string',
             'code_barre'         => [

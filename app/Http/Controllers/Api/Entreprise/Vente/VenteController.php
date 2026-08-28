@@ -4,14 +4,17 @@ namespace App\Http\Controllers\Api\Entreprise\Vente;
 
 use App\Http\Controllers\Controller;
 use App\Models\Vente;
+use App\Rules\ExisteDansEntreprise;
 use App\Services\VenteService;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class VenteController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     public function __construct(private VenteService $venteService) {}
 
@@ -111,19 +114,20 @@ class VenteController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'entrepot_id'           => 'required|integer|exists:entrepots,id',
-            'client_id'             => 'nullable|integer|exists:clients,id',
-            'session_caisse_id'     => 'nullable|integer|exists:sessions_caisse,id',
+            'id_local'              => 'nullable|string|max:64',
+            'entrepot_id'           => ['required', 'integer', new ExisteDansEntreprise('entrepots')],
+            'client_id'             => ['nullable', 'integer', new ExisteDansEntreprise('clients')],
+            'session_caisse_id'     => ['nullable', 'integer', new ExisteDansEntreprise('sessions_caisse')],
             'remise_globale_type'   => 'nullable|in:montant,pourcentage',
             'remise_globale_valeur' => 'nullable|numeric|min:0',
             'lignes'                => 'required|array|min:1',
-            'lignes.*.produit_id'   => 'required|integer|exists:produits,id',
-            'lignes.*.variante_id'  => 'nullable|integer|exists:variantes_produits,id',
+            'lignes.*.produit_id'   => ['required', 'integer', new ExisteDansEntreprise('produits')],
+            'lignes.*.variante_id'  => ['nullable', 'integer', new ExisteDansEntreprise('variantes_produits')],
             'lignes.*.quantite'     => 'required|integer|min:1',
             'lignes.*.prix_unitaire'=> 'required|numeric|min:0',
             'lignes.*.remise_type'  => 'nullable|in:montant,pourcentage',
             'lignes.*.remise_valeur'=> 'nullable|numeric|min:0',
-            'lignes.*.lot_id'      => 'nullable|integer|exists:stock_lots,id',
+            'lignes.*.lot_id'      => ['nullable', 'integer', new ExisteDansEntreprise('stock_lots')],
             'paiements'             => 'nullable|array',
             'paiements.*.mode_paiement' => 'required_with:paiements|in:especes,mobile_money,carte,virement,credit',
             'paiements.*.montant'   => 'required_with:paiements|numeric|min:0',
@@ -134,20 +138,41 @@ class VenteController extends Controller
         $validated['entreprise_id'] = $request->user()->entreprise_id;
         $validated['user_id'] = $request->user()->id;
 
-        $vente = $this->venteService->creer($validated);
+        // Idempotence : un item de la file offline peut être rejoué si la réponse
+        // de la première tentative a été perdue après le commit.
+        [$vente, $rejeu] = $this->creerIdempotent(
+            Vente::class,
+            $validated['id_local'] ?? null,
+            ['entreprise_id' => $validated['entreprise_id']],
+            fn () => $this->venteService->creer($validated),
+        );
+
+        if ($rejeu) {
+            return response()->json([
+                'message'    => 'Vente déjà enregistrée (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $this->resumeVente($vente),
+            ]);
+        }
 
         static::logSuccess('create', 'Vente', $vente->id, null, $vente->toArray());
 
         return response()->json([
             'message' => 'Vente enregistrée.',
-            'data'    => [
-                'id'               => $vente->id,
-                'numero'           => $vente->numero,
-                'total'            => $vente->total,
-                'statut_paiement'  => $vente->statut_paiement,
-                'montant_paye'     => $vente->montant_paye,
-            ],
+            'data'    => $this->resumeVente($vente),
         ], 201);
+    }
+
+    /** @return array<string, mixed> */
+    private function resumeVente(Vente $vente): array
+    {
+        return [
+            'id'               => $vente->id,
+            'numero'           => $vente->numero,
+            'total'            => $vente->total,
+            'statut_paiement'  => $vente->statut_paiement,
+            'montant_paye'     => $vente->montant_paye,
+        ];
     }
 
     public function show(Request $request, int $id): JsonResponse
@@ -195,8 +220,8 @@ class VenteController extends Controller
     {
         $validated = $request->validate([
             'lignes'               => 'required|array|min:1',
-            'lignes.*.produit_id'  => 'required|integer|exists:produits,id',
-            'lignes.*.variante_id' => 'nullable|integer|exists:variantes_produits,id',
+            'lignes.*.produit_id'  => ['required', 'integer', new ExisteDansEntreprise('produits')],
+            'lignes.*.variante_id' => ['nullable', 'integer', new ExisteDansEntreprise('variantes_produits')],
             'lignes.*.quantite'    => 'required|integer|min:1',
             'lignes.*.prix_unitaire'=> 'required|numeric|min:0',
         ]);

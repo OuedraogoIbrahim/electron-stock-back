@@ -14,7 +14,10 @@ use Illuminate\Validation\ValidationException;
 
 class VenteService
 {
-    public function __construct(private MouvementStockService $mouvementService) {}
+    public function __construct(
+        private MouvementStockService $mouvementService,
+        private NumerotationService $numerotation,
+    ) {}
 
     public function creer(array $data): Vente
     {
@@ -41,14 +44,15 @@ class VenteService
             }
 
             $total = $this->appliquerRemiseGlobale($sousTotal, $data);
-            $numero = $this->genererNumero($data['entreprise_id']);
+            $numero = $this->numerotation->suivant($data['entreprise_id'], 'vente');
 
             $vente = Vente::create([
                 'entreprise_id'         => $data['entreprise_id'],
+                'id_local'              => $data['id_local'] ?? null,
                 'entrepot_id'           => $data['entrepot_id'],
                 'client_id'             => $data['client_id'] ?? null,
                 'session_caisse_id'     => $data['session_caisse_id'] ?? null,
-                'numero'                => $numero . rand(10,1000000000),
+                'numero'                => $numero,
                 'type'                  => 'vente',
                 'statut'                => 'validee',
                 'sous_total'            => $sousTotal,
@@ -111,7 +115,7 @@ class VenteService
         }
 
         return DB::transaction(function () use ($venteOrigine, $lignesRetour, $userId) {
-            $numero = $this->genererNumero($venteOrigine->entreprise_id, 'AV');
+            $numero = $this->numerotation->suivant($venteOrigine->entreprise_id, 'avoir');
 
             $lignesAPersister = [];
             $sousTotal = 0;
@@ -228,23 +232,6 @@ class VenteService
             : max(0, $sousTotal - $data['remise_globale_valeur']);
 
         return round($total, 2);
-    }
-
-    private function genererNumero(int $entrepriseId, ?string $suffix = null): string
-    {
-        $config = Configuration::where('entreprise_id', $entrepriseId)->first();
-        $prefixe = ($config->prefixe_numero_vente ?? 'VTE') . ($suffix ? "-{$suffix}" : '');
-        $annee = date('Y');
-
-        $dernier = Vente::where('entreprise_id', $entrepriseId)
-            ->where('numero', 'like', "{$prefixe}-{$annee}-%")
-            ->lockForUpdate()
-            ->orderByDesc('id')
-            ->value('numero');
-
-        $prochainSequentiel = $dernier ? ((int) substr($dernier, -6)) + 1 : 1;
-
-        return sprintf('%s-%s-%06d', $prefixe, $annee, $prochainSequentiel);
     }
 
     private function verifierSessionCaisse(array $data): void

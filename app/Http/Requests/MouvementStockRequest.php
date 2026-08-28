@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Produit;
+use App\Rules\ExisteDansEntreprise;
 use Illuminate\Foundation\Http\FormRequest;
 
 class MouvementStockRequest extends FormRequest
@@ -15,11 +16,13 @@ class MouvementStockRequest extends FormRequest
     public function rules(): array
     {
         return [
+            // Clé d'idempotence générée par le client pour les écritures offline
+            'id_local'                => ['nullable', 'string', 'max:64'],
             'type'                    => ['required', 'string', 'in:entree,sortie,transfert,ajustement'],
-            'produit_id'              => ['required', 'integer', 'exists:produits,id'],
-            'variante_id'             => ['nullable', 'integer', 'exists:variantes_produits,id'],
-            'entrepot_id'             => ['required', 'integer', 'exists:entrepots,id'],
-            'entrepot_destination_id' => ['nullable', 'integer', 'exists:entrepots,id', 'different:entrepot_id', 'required_if:type,transfert'],
+            'produit_id'              => ['required', 'integer', new ExisteDansEntreprise('produits')],
+            'variante_id'             => ['nullable', 'integer', new ExisteDansEntreprise('variantes_produits')],
+            'entrepot_id'             => ['required', 'integer', new ExisteDansEntreprise('entrepots')],
+            'entrepot_destination_id' => ['nullable', 'integer', new ExisteDansEntreprise('entrepots', 'Cet entrepôt de destination n\'existe pas.'), 'different:entrepot_id', 'required_if:type,transfert'],
             'quantite'                => ['required', 'integer', 'min:1'],
             'prix_achat_unitaire'     => ['nullable', 'numeric', 'min:0'],
             'motif'                   => ['nullable', 'string', 'max:500', 'required_if:type,ajustement'],
@@ -27,23 +30,24 @@ class MouvementStockRequest extends FormRequest
             'source_type'             => ['nullable', 'string', 'max:100'],
             'source_id'               => ['nullable', 'integer'],
             // Lot spécifique (bypass méthode globale FIFO/LIFO/CMP)
-            'lot_id'                  => ['nullable', 'integer', 'exists:stock_lots,id'],
+            'lot_id'                  => ['nullable', 'integer', new ExisteDansEntreprise('stock_lots')],
         ];
     }
 
+    /**
+     * Les messages d'inexistence ne figurent plus ici : les références sont
+     * validées par `ExisteDansEntreprise` (B4), qui porte son propre libellé.
+     * Une clé `.exists` resterait inerte, la règle `exists:` ayant disparu.
+     */
     public function messages(): array
     {
         return [
             'type.required'                    => 'Le type de mouvement est obligatoire.',
             'type.in'                          => 'Le type doit être : entree, sortie, transfert ou ajustement.',
             'produit_id.required'              => 'Le produit est obligatoire.',
-            'produit_id.exists'                => 'Ce produit n\'existe pas.',
-            'variante_id.exists'               => 'Cette variante n\'existe pas.',
             'entrepot_id.required'             => 'L\'entrepôt est obligatoire.',
-            'entrepot_id.exists'               => 'Cet entrepôt n\'existe pas.',
             'entrepot_destination_id.required_if' => 'L\'entrepôt de destination est obligatoire pour un transfert.',
             'entrepot_destination_id.different'   => 'L\'entrepôt de destination doit être différent de l\'entrepôt source.',
-            'entrepot_destination_id.exists'      => 'Cet entrepôt de destination n\'existe pas.',
             'quantite.required'                => 'La quantité est obligatoire.',
             'quantite.integer'                 => 'La quantité doit être un entier.',
             'quantite.min'                     => 'La quantité doit être au moins 1.',
@@ -52,7 +56,6 @@ class MouvementStockRequest extends FormRequest
             'motif.required_if'                => 'Le motif est obligatoire pour un ajustement.',
             'sens.required_if'                 => 'Le sens (positif/negatif) est obligatoire pour un ajustement.',
             'sens.in'                          => 'Le sens doit être "positif" ou "negatif".',
-            'lot_id.exists'                    => 'Le lot sélectionné n\'existe pas.',
             'lot_id.integer'                   => 'L\'identifiant du lot doit être un entier.',
         ];
     }

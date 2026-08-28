@@ -210,6 +210,13 @@ class AuthController extends Controller
                 'format_date'                         => 'DD/MM/YYYY',
                 'seuil_alerte_stock_defaut'           => 10,
                 'methode_valorisation_stock'          => 'CMP',
+                // Valeur posée explicitement : la colonne est en `default(true)` en base
+                // (migration 2026_07_28_204951), si bien que toute entreprise créée ici
+                // sans ce champ autorisait le stock négatif — l'inverse du défaut côté
+                // client (`CREATE TABLE ... DEFAULT 0`) et du garde-fou de la caisse, qui
+                // refuse dès que la valeur n'est pas explicitement à 1. On converge sur
+                // le choix prudent : la vente à découvert doit être activée sciemment (F14).
+                'autoriser_stock_negatif'             => false,
             ]);
 
             // 3. Créer le rôle admin pour cette entreprise

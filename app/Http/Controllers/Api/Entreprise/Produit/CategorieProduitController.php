@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api\Entreprise\Produit;
 use App\Http\Controllers\Controller;
 use App\Models\CategorieProduit;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class CategorieProduitController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     /**
      * GET /entreprise/categories-produits
@@ -30,6 +32,7 @@ class CategorieProduitController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'id_local'    => 'nullable|string|max:64',
             'nom'         => 'required|string|max:150',
             'description' => 'nullable|string',
             'actif'       => 'sometimes|boolean',
@@ -37,7 +40,20 @@ class CategorieProduitController extends Controller
 
         $validated['entreprise_id'] = $request->user()->entreprise_id;
 
-        $categorie = CategorieProduit::create($validated);
+        [$categorie, $rejeu] = $this->creerIdempotent(
+            CategorieProduit::class,
+            $validated['id_local'] ?? null,
+            ['entreprise_id' => $validated['entreprise_id']],
+            fn () => CategorieProduit::create($validated),
+        );
+
+        if ($rejeu) {
+            return response()->json([
+                'message'    => 'Catégorie déjà créée (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $categorie,
+            ]);
+        }
 
         static::logSuccess('create', 'CategorieProduit', $categorie->id, null, $categorie->toArray());
 

@@ -2,19 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToEntreprise;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'entreprise_id', 'produit_id', 'variante_id', 'entrepot_id', 'entrepot_destination_id',
+    'entreprise_id', 'id_local', 'produit_id', 'variante_id', 'entrepot_id', 'entrepot_destination_id',
     'type', 'quantite', 'sens', 'prix_achat_unitaire', 'cout_moyen_pondere_apres',
     'motif', 'source_type', 'source_id', 'user_id',
 ])]
 class MouvementStock extends Model
 {
-    use HasFactory;
+    use BelongsToEntreprise, HasFactory;
 
     // Eloquent pluraliserait en "mouvement_stocks" — on force le bon nom.
     protected $table = 'mouvements_stock';

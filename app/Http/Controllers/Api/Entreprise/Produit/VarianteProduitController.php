@@ -8,6 +8,7 @@ use App\Models\Produit;
 use App\Models\Stock;
 use App\Models\VarianteProduit;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,7 @@ use Illuminate\Validation\Rule;
 class VarianteProduitController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     /**
      * GET /entreprise/produits/{produit_id}/variantes
@@ -62,6 +64,7 @@ class VarianteProduitController extends Controller
         }
 
         $validated = $request->validate([
+            'id_local'   => 'nullable|string|max:64',
             'nom'        => 'required|string|max:150',
             'code_barre' => [
                 'nullable',
@@ -84,22 +87,35 @@ class VarianteProduitController extends Controller
 
         $validated['produit_id'] = $produit->id;
 
-        $variante = DB::transaction(function () use ($validated, $produit, $entrepriseId) {
-            $variante = VarianteProduit::create($validated);
+        [$variante, $rejeu] = $this->creerIdempotent(
+            VarianteProduit::class,
+            $validated['id_local'] ?? null,
+            ['produit_id' => $produit->id],
+            fn () => DB::transaction(function () use ($validated, $produit, $entrepriseId) {
+                $variante = VarianteProduit::create($validated);
 
-            // Récupérer tous les entrepôts actifs de l'entreprise pour initialiser le stock de la variante
-            $entrepots = Entrepot::where('entreprise_id', $entrepriseId)->where('actif', true)->get();
-            foreach ($entrepots as $entrepot) {
-                Stock::create([
-                    'produit_id'  => $produit->id,
-                    'variante_id' => $variante->id,
-                    'entrepot_id' => $entrepot->id,
-                    'quantite'    => 0,
-                ]);
-            }
+                // Récupérer tous les entrepôts actifs de l'entreprise pour initialiser le stock de la variante
+                $entrepots = Entrepot::where('entreprise_id', $entrepriseId)->where('actif', true)->get();
+                foreach ($entrepots as $entrepot) {
+                    Stock::create([
+                        'produit_id'  => $produit->id,
+                        'variante_id' => $variante->id,
+                        'entrepot_id' => $entrepot->id,
+                        'quantite'    => 0,
+                    ]);
+                }
 
-            return $variante;
-        });
+                return $variante;
+            }),
+        );
+
+        if ($rejeu) {
+            return response()->json([
+                'message'    => 'Variante déjà créée (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $variante,
+            ]);
+        }
 
         static::logSuccess('create', 'VarianteProduit', $variante->id, null, $variante->toArray());
 

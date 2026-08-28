@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api\Entreprise\Fournisseur;
 use App\Http\Controllers\Controller;
 use App\Models\Produit;
 use App\Models\ReceptionFournisseur;
+use App\Rules\ExisteDansEntreprise;
 use App\Services\ReceptionFournisseurService;
 use App\Traits\Auditable;
+use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -16,6 +18,7 @@ use Illuminate\Validation\Rule;
 class ReceptionFournisseurController extends Controller
 {
     use Auditable;
+    use HandlesIdempotency;
 
     public function __construct(private ReceptionFournisseurService $receptionService) {}
 
@@ -71,13 +74,14 @@ class ReceptionFournisseurController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'fournisseur_id'      => 'required|integer|exists:fournisseurs,id',
-            'entrepot_id'          => 'required|integer|exists:entrepots,id',
+            'id_local'            => 'nullable|string|max:64',
+            'fournisseur_id'      => ['required', 'integer', new ExisteDansEntreprise('fournisseurs')],
+            'entrepot_id'          => ['required', 'integer', new ExisteDansEntreprise('entrepots')],
             'reference_facture'    => 'nullable|string|max:150',
             'remise'              => 'nullable|numeric|min:0',
             'lignes'               => 'required|array|min:1',
-            'lignes.*.produit_id'  => 'required|integer|exists:produits,id',
-            'lignes.*.variante_id' => 'nullable|integer|exists:variantes_produits,id',
+            'lignes.*.produit_id'  => ['required', 'integer', new ExisteDansEntreprise('produits')],
+            'lignes.*.variante_id' => ['nullable', 'integer', new ExisteDansEntreprise('variantes_produits')],
             'lignes.*.quantite'    => 'required|integer|min:1',
             'lignes.*.prix_achat_unitaire' => 'required|numeric|min:0',
         ]);
@@ -96,20 +100,40 @@ class ReceptionFournisseurController extends Controller
         $validated['entreprise_id'] = $request->user()->entreprise_id;
         $validated['user_id'] = $request->user()->id;
 
-        $reception = $this->receptionService->creer($validated);
+        // Idempotence : un rejeu créerait une seconde entrée de stock.
+        [$reception, $rejeu] = $this->creerIdempotent(
+            ReceptionFournisseur::class,
+            $validated['id_local'] ?? null,
+            ['entreprise_id' => $validated['entreprise_id']],
+            fn () => $this->receptionService->creer($validated),
+        );
+
+        if ($rejeu) {
+            return response()->json([
+                'message'    => 'Réception déjà enregistrée (rejeu de synchronisation).',
+                'idempotent' => true,
+                'data'       => $this->resumeReception($reception),
+            ]);
+        }
 
         static::logSuccess('create', 'ReceptionFournisseur', $reception->id, null, $reception->toArray());
 
         return response()->json([
             'message' => 'Réception enregistrée.',
-            'data'    => [
-                'id'              => $reception->id,
-                'reference_facture' => $reception->reference_facture,
-                'montant_total'   => $reception->montant_total,
-                'statut_paiement' => $reception->statut_paiement,
-                'montant_paye'    => $reception->montant_paye,
-            ],
+            'data'    => $this->resumeReception($reception),
         ], 201);
+    }
+
+    /** @return array<string, mixed> */
+    private function resumeReception(ReceptionFournisseur $reception): array
+    {
+        return [
+            'id'              => $reception->id,
+            'reference_facture' => $reception->reference_facture,
+            'montant_total'   => $reception->montant_total,
+            'statut_paiement' => $reception->statut_paiement,
+            'montant_paye'    => $reception->montant_paye,
+        ];
     }
 
     public function sync(Request $request): JsonResponse
