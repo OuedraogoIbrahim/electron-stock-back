@@ -19,7 +19,7 @@ class Fournisseur extends Model
     protected function casts(): array
     {
         return [
-            'actif' => 'boolean',
+            // 'actif' => 'boolean',
         ];
     }
 

@@ -14,6 +14,7 @@ use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -64,6 +65,7 @@ class ProduitController extends Controller
             return $produit;
         });
 
+        Log::info($produits);
         return response()->json($produits);
     }
 

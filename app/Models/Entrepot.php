@@ -18,7 +18,7 @@ class Entrepot extends Model
     {
         return [
             'est_principal' => 'boolean',
-            'actif'         => 'boolean',
+            // 'actif'         => 'boolean',
         ];
     }
 

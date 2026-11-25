@@ -20,7 +20,7 @@ class Client extends Model
     {
         return [
             'limite_credit' => 'decimal:2',
-            'actif'         => 'boolean',
+            // 'actif'         => 'boolean',
         ];
     }
 

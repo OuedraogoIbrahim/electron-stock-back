@@ -18,6 +18,7 @@ use App\Models\SessionCaisse;
 use App\Models\Vente;
 use App\Models\Fournisseur;
 use App\Models\ReceptionFournisseur;
+use App\Models\LigneReceptionFournisseur;
 use App\Models\Facture;
 use App\Models\Devis;
 use App\Rules\ExisteDansEntreprise;
@@ -296,6 +297,23 @@ class SyncController extends Controller
 
                 // Créer les mouvements de stock pour chaque ligne
                 foreach ($receptionData['lignes'] as $ligne) {
+                    // Le détail de la ligne est persisté depuis B7. Ce chemin
+                    // d'écriture ne passe pas par `ReceptionFournisseurService`,
+                    // il doit donc l'écrire lui-même — sans quoi une réception
+                    // arrivée par cet endpoint aurait des mouvements mais aucune
+                    // ligne, et la divergence de schéma reviendrait par là.
+                    // `created_at` vient de la charge utile, comme la réception et
+                    // le mouvement ci-dessous, pour que les trois portent la date
+                    // de la saisie hors-ligne et non celle de la synchronisation.
+                    LigneReceptionFournisseur::create([
+                        'reception_fournisseur_id' => $reception->id,
+                        'produit_id'               => $ligne['produit_id'],
+                        'variante_id'              => $ligne['variante_id'] ?? null,
+                        'quantite'                 => $ligne['quantite'],
+                        'prix_achat_unitaire'      => $ligne['prix_achat_unitaire'],
+                        'created_at'               => $receptionData['created_at'],
+                    ]);
+
                     MouvementStock::create([
                         'entreprise_id' => $entrepriseId,
                         'produit_id' => $ligne['produit_id'],
@@ -443,7 +461,20 @@ class SyncController extends Controller
         $receptionsFournisseur = DB::table('receptions_fournisseur')->where('entreprise_id', $entrepriseId)->get();
         $receptionIds = $receptionsFournisseur->pluck('id')->toArray();
         $paiementsDetteFournisseur = DB::table('paiements_dette_fournisseur')->whereIn('reception_fournisseur_id', $receptionIds)->get();
-        
+
+        // Cloisonné par le parent : `lignes_reception_fournisseur` ne porte pas
+        // d'`entreprise_id`, et `$receptionIds` vient d'une requête déjà cloisonnée.
+        //
+        // Cette table est arrivée avec la migration du 2026-09-04 (B7). Avant elle,
+        // le serveur ne conservait rien du détail des lignes — il fallait le
+        // reconstituer depuis `mouvements_stock`, reconstruction fidèle seulement
+        // tant qu'une ligne valait exactement un mouvement 'entree'. Les réceptions
+        // antérieures ont été reprises par cette même migration : rien à rattraper ici.
+        $lignesReceptionFournisseur = DB::table('lignes_reception_fournisseur')
+            ->whereIn('reception_fournisseur_id', $receptionIds)
+            ->orderBy('id')
+            ->get();
+
         $factures = DB::table('factures')->where('entreprise_id', $entrepriseId)->get();
         $factureIds = $factures->pluck('id')->toArray();
         $lignesFacture = DB::table('lignes_facture')->whereIn('facture_id', $factureIds)->get();
@@ -483,7 +514,7 @@ class SyncController extends Controller
                 'inventaires' => $inventaires,
                 'lignes_inventaire' => $lignesInventaire,
                 'receptions_fournisseur' => $receptionsFournisseur,
-                'lignes_reception_fournisseur' => [],
+                'lignes_reception_fournisseur' => $lignesReceptionFournisseur,
                 'paiements_dette_fournisseur' => $paiementsDetteFournisseur,
                 'factures' => $factures,
                 'lignes_facture' => $lignesFacture,

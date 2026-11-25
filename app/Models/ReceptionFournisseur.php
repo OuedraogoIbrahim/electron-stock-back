@@ -55,6 +55,17 @@ class ReceptionFournisseur extends Model
         return $this->hasMany(PaiementDetteFournisseur::class, 'reception_fournisseur_id');
     }
 
+    /**
+     * Détail des lignes réceptionnées (B7). Écrites dans la transaction de
+     * `ReceptionFournisseurService::creer()`, en regard des mouvements de stock
+     * qu'elles produisent — `mouvements()` reste la source de l'affichage du
+     * détail, cette relation celle de l'export.
+     */
+    public function lignes(): HasMany
+    {
+        return $this->hasMany(LigneReceptionFournisseur::class, 'reception_fournisseur_id');
+    }
+
     public function mouvements(): HasMany
     {
         return $this->hasMany(MouvementStock::class, 'source_id')

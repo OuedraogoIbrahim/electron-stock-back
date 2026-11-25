@@ -24,7 +24,7 @@ class Produit extends Model
             'prix_achat'   => 'decimal:2',
             'prix_vente'   => 'decimal:2',
             'a_variantes'  => 'boolean',
-            'actif'        => 'boolean',
+            // 'actif'        => 'boolean',
         ];
     }
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AiChatController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -31,3 +32,5 @@ require __DIR__ .'/entreprise/Facturation.php';
 // require __DIR__ .'/entreprise/Reports.php';
 
 // ***********************
+
+Route::post('/ai/chat', AiChatController::class)->name("ai.chat");

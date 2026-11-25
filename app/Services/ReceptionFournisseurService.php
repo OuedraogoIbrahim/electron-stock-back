@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ReceptionFournisseur;
+use App\Models\LigneReceptionFournisseur;
 use App\Models\PaiementDetteFournisseur;
 use Illuminate\Support\Facades\DB;
 
@@ -39,6 +40,20 @@ class ReceptionFournisseurService
             ]);
 
             foreach ($data['lignes'] as $ligne) {
+                // Le détail de la ligne est désormais persisté (B7). Il ne se
+                // déduisait jusqu'ici que du mouvement de stock produit
+                // ci-dessous, ce que l'export devait reconstituer et qui
+                // divergeait dès qu'un second mouvement se rattachait à la même
+                // réception. Écrit dans la même transaction : si la valorisation
+                // échoue, la ligne n'existe pas davantage que le mouvement.
+                LigneReceptionFournisseur::create([
+                    'reception_fournisseur_id' => $reception->id,
+                    'produit_id'               => $ligne['produit_id'],
+                    'variante_id'              => $ligne['variante_id'] ?? null,
+                    'quantite'                 => $ligne['quantite'],
+                    'prix_achat_unitaire'      => $ligne['prix_achat_unitaire'],
+                ]);
+
                 $this->mouvementService->appliquer([
                     'entreprise_id' => $data['entreprise_id'],
                     'produit_id' => $ligne['produit_id'],

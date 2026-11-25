@@ -18,7 +18,9 @@ class CategorieProduit extends Model
 
     protected function casts(): array
     {
-        return ['actif' => 'boolean'];
+        return [
+            // 'actif' => 'boolean'
+        ];
     }
 
     public function entreprise(): BelongsTo
