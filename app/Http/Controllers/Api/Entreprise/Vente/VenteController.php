@@ -27,6 +27,8 @@ class VenteController extends Controller
                 'user:id,nom,prenom',
                 'venteOrigine:id,numero',
                 'avoirs:id,numero,vente_origine_id,total,created_at',
+                'lignes',
+                'paiements',
             ])
             ->orderByDesc('created_at');
 
@@ -47,6 +49,9 @@ class VenteController extends Controller
         }
         if ($request->filled('type')) {
             $query->where('type', $request->string('type'));
+        }
+        if ($request->filled('updated_since')) {
+            $query->where('created_at', '>=', $request->string('updated_since'));
         }
 
         // Calculer les totaux globaux (indépendamment de la pagination mais avec les filtres)
@@ -102,13 +107,22 @@ class VenteController extends Controller
 
     public function sync(Request $request): JsonResponse
     {
-        // Endpoint pour la synchronisation complète (sans pagination)
+        // Endpoint pour la synchronisation (sans pagination)
         $query = Vente::where('entreprise_id', $request->user()->entreprise_id)
-            ->with(['client:id,nom', 'entrepot:id,nom', 'user:id,nom,prenom'])
-            ->orderByDesc('created_at')
-            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+            ->with([
+                'client:id,nom',
+                'entrepot:id,nom',
+                'user:id,nom,prenom',
+                'lignes',
+                'paiements',
+            ])
+            ->orderByDesc('created_at');
 
-        return response()->json(['data' => $query]);
+        if ($request->filled('updated_since')) {
+            $query->where('created_at', '>=', $request->string('updated_since'));
+        }
+
+        return response()->json(['data' => $query->get()]);
     }
 
     public function store(Request $request): JsonResponse

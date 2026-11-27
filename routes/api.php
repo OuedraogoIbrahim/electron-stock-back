@@ -31,6 +31,11 @@ require __DIR__ .'/entreprise/Dashboard.php';
 require __DIR__ .'/entreprise/Facturation.php';
 // require __DIR__ .'/entreprise/Reports.php';
 
-// ***********************
+// ─── Assistant IA ────────────────────────────────────────────────────────────
+// Route::middleware(['auth:sanctum', 'permission:ai.chat'])
+//     → middlewares ajoutés dans le groupe défini dans entreprise/Auth.php
+//     Ici on place la route dans son propre groupe pour une auth Sanctum explicite.
 
-Route::post('/ai/chat', AiChatController::class)->name("ai.chat");
+Route::middleware(['auth:sanctum'])->prefix('entreprise')->group(function () {
+    Route::post('/ai/chat', AiChatController::class)->name('ai.chat');
+});

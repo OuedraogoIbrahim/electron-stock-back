@@ -202,212 +202,47 @@ class SyncController extends Controller
 
     /**
      * POST /entreprise/sync/fournisseurs
-     * Synchronise les fournisseurs créés en mode offline
+     *
+     * @deprecated ENDPOINT DESACTIVE (B9) - code mort, jamais appele par le frontend.
+     *             Utilisez POST /entreprise/fournisseurs (REST standard).
      */
     public function syncFournisseurs(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'fournisseurs' => 'required|array',
-            'fournisseurs.*.id_local' => 'required|string',
-            'fournisseurs.*.nom' => 'required|string|max:150',
-            'fournisseurs.*.telephone' => 'nullable|string|max:20',
-            'fournisseurs.*.email' => 'nullable|email|max:150',
-            'fournisseurs.*.adresse' => 'nullable|string',
-            'fournisseurs.*.actif' => 'required|boolean',
-            'fournisseurs.*.created_at' => 'required|date',
-        ]);
-
-        $results = [];
-        $entrepriseId = $request->user()->entreprise_id;
-
-        foreach ($validated['fournisseurs'] as $fournisseurData) {
-            try {
-                $fournisseur = Fournisseur::create([
-                    'entreprise_id' => $entrepriseId,
-                    'nom' => $fournisseurData['nom'],
-                    'telephone' => $fournisseurData['telephone'] ?? null,
-                    'email' => $fournisseurData['email'] ?? null,
-                    'adresse' => $fournisseurData['adresse'] ?? null,
-                    'actif' => $fournisseurData['actif'],
-                    'created_at' => $fournisseurData['created_at'],
-                    'updated_at' => now(),
-                ]);
-
-                $results[] = [
-                    'id_local' => $fournisseurData['id_local'],
-                    'id_distant' => $fournisseur->id,
-                    'success' => true,
-                ];
-            } catch (\Exception $e) {
-                $results[] = [
-                    'id_local' => $fournisseurData['id_local'],
-                    'success' => false,
-                    'error' => $e->getMessage(),
-                ];
-            }
-        }
-
-        return response()->json(['data' => $results]);
+        return response()->json([
+            'message' => 'Endpoint desactive. Utilisez POST /entreprise/fournisseurs (REST standard).',
+            'code'    => 'ENDPOINT_REMOVED',
+        ], 410);
     }
+
 
     /**
      * POST /entreprise/sync/receptions-fournisseur
-     * Synchronise les réceptions fournisseurs créées en mode offline
+     *
+     * @deprecated ENDPOINT DESACTIVE (B9) - bypasse MouvementStockService (pas de CMP ni stock_lots),
+     *             et envoyait un champ `sens` inexistant sur mouvements_stock.
+     *             Utilisez POST /entreprise/receptions-fournisseur (REST standard).
      */
     public function syncReceptionsFournisseur(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'receptions' => 'required|array',
-            'receptions.*.id_local' => 'required|string',
-            'receptions.*.fournisseur_id' => ['required', 'integer', new ExisteDansEntreprise('fournisseurs')],
-            'receptions.*.entrepot_id' => ['required', 'integer', new ExisteDansEntreprise('entrepots')],
-            'receptions.*.reference_facture' => 'nullable|string|max:150',
-            'receptions.*.remise' => 'nullable|numeric|min:0',
-            'receptions.*.montant_total' => 'required|numeric|min:0',
-            'receptions.*.statut_paiement' => 'required|in:payee,partielle,impayee',
-            'receptions.*.montant_paye' => 'required|numeric|min:0',
-            // `user_id` n'est plus accepté du client (B5) : l'auteur d'une réception
-            // est le porteur du token, pas un identifiant que la requête choisit.
-            'receptions.*.created_at' => 'required|date',
-            'receptions.*.lignes' => 'required|array',
-            'receptions.*.lignes.*.produit_id' => ['required', 'integer', new ExisteDansEntreprise('produits')],
-            'receptions.*.lignes.*.variante_id' => ['nullable', 'integer', new ExisteDansEntreprise('variantes_produits')],
-            'receptions.*.lignes.*.quantite' => 'required|integer|min:1',
-            'receptions.*.lignes.*.prix_achat_unitaire' => 'required|numeric|min:0',
-        ]);
-
-        $results = [];
-        $entrepriseId = $request->user()->entreprise_id;
-        $userId = $request->user()->id;
-
-        foreach ($validated['receptions'] as $receptionData) {
-            try {
-                $reception = ReceptionFournisseur::create([
-                    'entreprise_id' => $entrepriseId,
-                    'fournisseur_id' => $receptionData['fournisseur_id'],
-                    'entrepot_id' => $receptionData['entrepot_id'],
-                    'reference_facture' => $receptionData['reference_facture'] ?? null,
-                    'remise' => $receptionData['remise'] ?? 0,
-                    'montant_total' => $receptionData['montant_total'],
-                    'statut_paiement' => $receptionData['statut_paiement'],
-                    'montant_paye' => $receptionData['montant_paye'],
-                    'user_id' => $userId,
-                    'created_at' => $receptionData['created_at'],
-                ]);
-
-                // Créer les mouvements de stock pour chaque ligne
-                foreach ($receptionData['lignes'] as $ligne) {
-                    // Le détail de la ligne est persisté depuis B7. Ce chemin
-                    // d'écriture ne passe pas par `ReceptionFournisseurService`,
-                    // il doit donc l'écrire lui-même — sans quoi une réception
-                    // arrivée par cet endpoint aurait des mouvements mais aucune
-                    // ligne, et la divergence de schéma reviendrait par là.
-                    // `created_at` vient de la charge utile, comme la réception et
-                    // le mouvement ci-dessous, pour que les trois portent la date
-                    // de la saisie hors-ligne et non celle de la synchronisation.
-                    LigneReceptionFournisseur::create([
-                        'reception_fournisseur_id' => $reception->id,
-                        'produit_id'               => $ligne['produit_id'],
-                        'variante_id'              => $ligne['variante_id'] ?? null,
-                        'quantite'                 => $ligne['quantite'],
-                        'prix_achat_unitaire'      => $ligne['prix_achat_unitaire'],
-                        'created_at'               => $receptionData['created_at'],
-                    ]);
-
-                    MouvementStock::create([
-                        'entreprise_id' => $entrepriseId,
-                        'produit_id' => $ligne['produit_id'],
-                        'variante_id' => $ligne['variante_id'] ?? null,
-                        'entrepot_id' => $receptionData['entrepot_id'],
-                        'type' => 'entree',
-                        'quantite' => $ligne['quantite'],
-                        'sens' => 'positif',
-                        'prix_achat_unitaire' => $ligne['prix_achat_unitaire'],
-                        'motif' => "Réception fournisseur" . ($receptionData['reference_facture'] ? " - {$receptionData['reference_facture']}" : ''),
-                        'source_type' => 'reception_fournisseur',
-                        'source_id' => $reception->id,
-                        'user_id' => $userId,
-                        'created_at' => $receptionData['created_at'],
-                    ]);
-                }
-
-                $results[] = [
-                    'id_local' => $receptionData['id_local'],
-                    'id_distant' => $reception->id,
-                    'success' => true,
-                ];
-            } catch (\Exception $e) {
-                $results[] = [
-                    'id_local' => $receptionData['id_local'],
-                    'success' => false,
-                    'error' => $e->getMessage(),
-                ];
-            }
-        }
-
-        return response()->json(['data' => $results]);
+        return response()->json([
+            'message' => 'Endpoint desactive. Utilisez POST /entreprise/receptions-fournisseur (REST standard).',
+            'code'    => 'ENDPOINT_REMOVED',
+        ], 410);
     }
+
 
     /**
      * POST /entreprise/sync/paiements-dette-fournisseur
-     * Synchronise les paiements de dettes fournisseurs créés en mode offline
+     *
+     * @deprecated ENDPOINT DESACTIVE (B9) - code mort, jamais appele par le frontend.
+     *             Utilisez POST /entreprise/fournisseurs/{id}/paiements-dette (REST standard).
      */
     public function syncPaiementsDetteFournisseur(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'paiements' => 'required|array',
-            'paiements.*.id_local' => 'required|string',
-            'paiements.*.reception_fournisseur_id' => ['required', 'integer', new ExisteDansEntreprise('receptions_fournisseur')],
-            'paiements.*.montant' => 'required|numeric|min:0.01',
-            'paiements.*.mode_paiement' => 'required|in:especes,mobile_money,carte,virement',
-            'paiements.*.date_paiement' => 'required|date|before_or_equal:today',
-            'paiements.*.reference' => 'nullable|string|max:150',
-            // `user_id` n'est plus accepté du client (B5) : voir syncReceptionsFournisseur.
-            'paiements.*.created_at' => 'required|date',
-        ]);
-
-        $results = [];
-        $userId = $request->user()->id;
-
-        foreach ($validated['paiements'] as $paiementData) {
-            try {
-                $paiement = \App\Models\PaiementDetteFournisseur::create([
-                    'reception_fournisseur_id' => $paiementData['reception_fournisseur_id'],
-                    'montant' => $paiementData['montant'],
-                    'mode_paiement' => $paiementData['mode_paiement'],
-                    'date_paiement' => $paiementData['date_paiement'],
-                    'reference' => $paiementData['reference'] ?? null,
-                    'user_id' => $userId,
-                    'created_at' => $paiementData['created_at'],
-                ]);
-
-                // Recalculer le statut de paiement de la réception
-                $reception = ReceptionFournisseur::find($paiementData['reception_fournisseur_id']);
-                if ($reception) {
-                    $montantPaye = $reception->paiements()->sum('montant');
-                    $statut = match (true) {
-                        $montantPaye >= $reception->montant_total => 'payee',
-                        $montantPaye > 0 => 'partielle',
-                        default => 'impayee',
-                    };
-                    $reception->update(['montant_paye' => $montantPaye, 'statut_paiement' => $statut]);
-                }
-
-                $results[] = [
-                    'id_local' => $paiementData['id_local'],
-                    'id_distant' => $paiement->id,
-                    'success' => true,
-                ];
-            } catch (\Exception $e) {
-                $results[] = [
-                    'id_local' => $paiementData['id_local'],
-                    'success' => false,
-                    'error' => $e->getMessage(),
-                ];
-            }
-        }
-
-        return response()->json(['data' => $results]);
+        return response()->json([
+            'message' => 'Endpoint desactive. Utilisez POST /entreprise/fournisseurs/{id}/paiements-dette (REST standard).',
+            'code'    => 'ENDPOINT_REMOVED',
+        ], 410);
     }
 
     /**

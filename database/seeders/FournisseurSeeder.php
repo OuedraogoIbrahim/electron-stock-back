@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Entreprise;
 use App\Models\Fournisseur;
 use Illuminate\Database\Seeder;
 
@@ -9,6 +10,13 @@ class FournisseurSeeder extends Seeder
 {
     public function run(): void
     {
+        $entreprise = Entreprise::where('email', 'contact@entreprisetest.com')->first();
+
+        if (!$entreprise) {
+            $this->command->warn('FournisseurSeeder : entreprise test introuvable, skip.');
+            return;
+        }
+
         $fournisseurs = [
             [
                 'nom' => 'Grossiste Sawadogo',
@@ -44,7 +52,7 @@ class FournisseurSeeder extends Seeder
             Fournisseur::updateOrCreate(
                 ['nom' => $fournisseur['nom']],
                 [
-                    'entreprise_id' => 1, // À adapter selon votre entreprise
+                    'entreprise_id' => $entreprise->id,
                     'telephone' => $fournisseur['telephone'],
                     'email' => $fournisseur['email'],
                     'adresse' => $fournisseur['adresse'],

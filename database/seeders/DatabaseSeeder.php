@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,   // dépend de PermissionSeeder
             UserSeeder::class,   // dépend de EntrepriseSeeder + RoleSeeder
             FournisseurSeeder::class, // Phase 6
+            DemoCompletSeeder::class,
         ]);
     }
 }

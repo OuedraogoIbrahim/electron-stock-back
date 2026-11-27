@@ -40,6 +40,10 @@ class FactureController extends Controller
             $query->where('numero', 'like', '%' . $request->string('search') . '%');
         }
 
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
         $paginator = $query->paginate(15);
         
         return response()->json([
@@ -55,13 +59,16 @@ class FactureController extends Controller
 
     public function sync(Request $request): JsonResponse
     {
-        // Endpoint pour la synchronisation complète (sans pagination)
+        // Endpoint pour la synchronisation (sans pagination)
         $query = Facture::where('entreprise_id', $request->user()->entreprise_id)
-            ->with(['client:id,nom', 'vente:id,numero'])
-            ->orderByDesc('created_at')
-            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+            ->with(['client:id,nom', 'vente:id,numero', 'lignes', 'paiements'])
+            ->orderByDesc('created_at');
 
-        return response()->json(['data' => $query]);
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        return response()->json(['data' => $query->get()]);
     }
 
     public function show(Request $request, int $id): JsonResponse

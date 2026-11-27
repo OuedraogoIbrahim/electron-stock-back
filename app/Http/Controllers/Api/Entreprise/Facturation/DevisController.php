@@ -46,6 +46,10 @@ class DevisController extends Controller
             $query->where('numero', 'like', '%' . $request->string('search') . '%');
         }
 
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
         return response()->json(['data' => $query->paginate(50)->items()]);
     }
 
@@ -59,10 +63,15 @@ class DevisController extends Controller
         }
 
         $query->with(['client', 'facture', 'lignes', 'user'])
-            ->orderByDesc('created_at')
-            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+            ->orderByDesc('created_at');
 
-        return response()->json(['data' => $query]);
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        $devis = $query->get();
+
+        return response()->json(['data' => $devis]);
     }
 
     public function show(Request $request, int $id): JsonResponse

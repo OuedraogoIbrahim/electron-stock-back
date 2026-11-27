@@ -44,6 +44,11 @@ class ProduitController extends Controller
             $query->where('actif', $request->boolean('actif'));
         }
 
+        // Filtre de synchronisation incrémentale (B11)
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
         // Recherche par nom ou code-barres
         if ($request->filled('recherche')) {
             $search = $request->recherche;
@@ -77,10 +82,16 @@ class ProduitController extends Controller
     {
         $entrepriseId = $request->user()->entreprise_id;
 
-        $produits = Produit::where('entreprise_id', $entrepriseId)
+        $query = Produit::where('entreprise_id', $entrepriseId)
             ->with(['categorie', 'variantes'])
-            ->latest()
-            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+            ->latest();
+
+        // Filtre de synchronisation incrémentale (B11)
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        $produits = $query->get(); // get() au lieu de paginate() pour récupérer toutes les données
 
         // Ajouter quantite_totale sur chaque produit
         $produits->transform(function ($produit) {

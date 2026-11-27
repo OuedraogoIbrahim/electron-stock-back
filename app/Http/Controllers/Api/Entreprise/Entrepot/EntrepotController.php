@@ -22,12 +22,15 @@ class EntrepotController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $entrepots = Entrepot::where('entreprise_id', $request->user()->entreprise_id)
+        $query = Entrepot::where('entreprise_id', $request->user()->entreprise_id)
             ->orderBy('est_principal', 'desc')
-            ->orderBy('nom')
-            ->get();
+            ->orderBy('nom');
 
-        return response()->json(['data' => $entrepots]);
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        return response()->json(['data' => $query->get()]);
     }
 
     /**

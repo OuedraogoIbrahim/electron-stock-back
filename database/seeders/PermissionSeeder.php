@@ -74,6 +74,9 @@ class PermissionSeeder extends Seeder
             // Devis
             ['code' => 'devis.view', 'nom' => 'Voir les devis', 'module' => 'facturation'],
             ['code' => 'devis.manage', 'nom' => 'Gérer les devis', 'module' => 'facturation'],
+
+            // Assistant IA
+            ['code' => 'ai.chat', 'nom' => 'Accès à l\'assistant IA', 'module' => 'ia'],
         ];
 
         foreach ($permissions as $permission) {

@@ -44,6 +44,9 @@ class StockController extends Controller
         if ($request->filled('entrepot_id')) {
             $query->where('entrepot_id', $request->integer('entrepot_id'));
         }
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
 
         $stocks = $query->orderBy('produit_id')->orderBy('entrepot_id')->get();
 

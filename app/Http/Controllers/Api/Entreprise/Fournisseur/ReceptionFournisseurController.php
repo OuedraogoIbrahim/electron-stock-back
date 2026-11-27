@@ -44,6 +44,9 @@ class ReceptionFournisseurController extends Controller
         if ($request->filled('date_fin')) {
             $query->whereDate('created_at', '<=', $request->string('date_fin'));
         }
+        if ($request->filled('updated_since')) {
+            $query->where('created_at', '>=', $request->string('updated_since'));
+        }
 
         // Calculer les totaux globaux (indépendamment de la pagination mais avec les filtres)
         $totalsQuery = ReceptionFournisseur::where('entreprise_id', $request->user()->entreprise_id);
@@ -138,18 +141,21 @@ class ReceptionFournisseurController extends Controller
 
     public function sync(Request $request): JsonResponse
     {
-        // Endpoint pour la synchronisation complète (sans pagination)
+        // Endpoint pour la synchronisation (sans pagination)
         $query = ReceptionFournisseur::where('entreprise_id', $request->user()->entreprise_id)
             ->with([
                 'fournisseur:id,nom',
                 'entrepot:id,nom',
                 'user:id,nom,prenom',
             ])
-            ->orderByDesc('created_at')
-            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+            ->orderByDesc('created_at');
+
+        if ($request->filled('updated_since')) {
+            $query->where('created_at', '>=', $request->string('updated_since'));
+        }
 
         return response()->json([
-            'data' => $query,
+            'data' => $query->get(),
         ]);
     }
 

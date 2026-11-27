@@ -18,11 +18,14 @@ class FournisseurController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $fournisseurs = Fournisseur::where('entreprise_id', $request->user()->entreprise_id)
-            ->orderBy('nom')
-            ->get();
+        $query = Fournisseur::where('entreprise_id', $request->user()->entreprise_id)
+            ->orderBy('nom');
 
-        return response()->json(['data' => $fournisseurs]);
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        return response()->json(['data' => $query->get()]);
     }
 
     public function store(Request $request): JsonResponse

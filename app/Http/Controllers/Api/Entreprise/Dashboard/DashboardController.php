@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Models\Client;
 use App\Models\Fournisseur;
 use App\Models\CategorieProduit;
+use App\Models\PaiementVente;
+use App\Models\SessionCaisse;
 use App\Models\Stock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -56,8 +58,25 @@ class DashboardController extends Controller
 
         // Solde caisse (si sessions obligatoires)
         $soldeCaisse = null;
-        if ($request->user()->entreprise->configuration->sessions_caisse_obligatoires) {
-            // À implémenter avec la logique des sessions de caisse
+        if ($request->user()->entreprise->configuration?->sessions_caisse_obligatoires) {
+            $sessionsQuery = SessionCaisse::where('entreprise_id', $entreprisesId)
+                ->where('statut', 'ouverte');
+            if ($entrepotId) {
+                $sessionsQuery->where('entrepot_id', $entrepotId);
+            }
+            $sessionsOuvertes = $sessionsQuery->get();
+            if ($sessionsOuvertes->isNotEmpty()) {
+                $sessionIds = $sessionsOuvertes->pluck('id');
+                $totalInitial = (float) $sessionsOuvertes->sum('montant_initial');
+                $especesEncaissees = (float) PaiementVente::whereIn('vente_id', function ($q) use ($sessionIds) {
+                    $q->select('id')->from('ventes')->whereIn('session_caisse_id', $sessionIds);
+                })
+                    ->where('mode_paiement', 'especes')
+                    ->sum('montant');
+                $soldeCaisse = $totalInitial + $especesEncaissees;
+            } else {
+                $soldeCaisse = 0.0;
+            }
         }
 
         return response()->json([

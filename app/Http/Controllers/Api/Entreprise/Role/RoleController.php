@@ -20,12 +20,17 @@ class RoleController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $roles = Role::with('permissions')
+        $query = Role::with('permissions')
             ->where(function ($query) use ($request) {
                 $query->where('est_systeme', true)
                       ->orWhere('entreprise_id', $request->user()->entreprise_id);
-            })
-            ->get();
+            });
+
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        $roles = $query->get();
 
         return response()->json([
             'data' => $roles,

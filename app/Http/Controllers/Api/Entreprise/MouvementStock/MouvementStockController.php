@@ -141,6 +141,10 @@ class MouvementStockController extends Controller
             $query->where('created_at', '<=', $request->input('date_fin') . ' 23:59:59');
         }
 
+        if ($request->filled('updated_since')) {
+            $query->where('created_at', '>=', $request->string('updated_since'));
+        }
+
         $mouvements = $query->orderBy('created_at', 'desc')->paginate(20);
 
         return response()->json($mouvements);
@@ -159,7 +163,7 @@ class MouvementStockController extends Controller
             return response()->json(['message' => 'Action non autorisée.'], 403);
         }
 
-        $mouvements = MouvementStock::where('entreprise_id', $user->entreprise_id)
+        $query = MouvementStock::where('entreprise_id', $user->entreprise_id)
             ->with([
                 'produit:id,nom,code_barre',
                 'variante:id,nom',
@@ -167,8 +171,13 @@ class MouvementStockController extends Controller
                 'entrepotDestination:id,nom',
                 'user:id,prenom,nom',
             ])
-            ->orderBy('created_at', 'desc')
-            ->get(); // get() au lieu de paginate() pour récupérer toutes les données
+            ->orderBy('created_at', 'desc');
+
+        if ($request->filled('updated_since')) {
+            $query->where('created_at', '>=', $request->string('updated_since'));
+        }
+
+        $mouvements = $query->get(); // get() au lieu de paginate() pour récupérer toutes les données
 
         return response()->json(['data' => $mouvements]);
     }

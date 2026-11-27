@@ -20,9 +20,14 @@ class UtilisateurController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $utilisateurs = User::where('entreprise_id', $request->user()->entreprise_id)
-            ->with('role')
-            ->paginate(15);
+        $query = User::where('entreprise_id', $request->user()->entreprise_id)
+            ->with('role');
+
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        $utilisateurs = $query->paginate(15);
 
         return response()->json([
             'data' => $utilisateurs,

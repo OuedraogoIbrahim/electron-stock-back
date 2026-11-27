@@ -40,11 +40,16 @@ class VarianteProduitController extends Controller
     {
         $entrepriseId = $request->user()->entreprise_id;
 
-        $variantes = VarianteProduit::whereHas('produit', function ($q) use ($entrepriseId) {
+        $query = VarianteProduit::whereHas('produit', function ($q) use ($entrepriseId) {
             $q->where('entreprise_id', $entrepriseId);
         })
-        ->orderBy('nom')
-        ->get();
+        ->orderBy('nom');
+
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        $variantes = $query->get();
 
         return response()->json(['data' => $variantes]);
     }

@@ -19,11 +19,14 @@ class CategorieProduitController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $categories = CategorieProduit::where('entreprise_id', $request->user()->entreprise_id)
-            ->orderBy('nom')
-            ->get();
+        $query = CategorieProduit::where('entreprise_id', $request->user()->entreprise_id)
+            ->orderBy('nom');
 
-        return response()->json(['data' => $categories]);
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        return response()->json(['data' => $query->get()]);
     }
 
     /**

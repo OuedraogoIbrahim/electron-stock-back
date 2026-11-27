@@ -17,12 +17,15 @@ class ClientController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $clients = Client::where('entreprise_id', $request->user()->entreprise_id)
+        $query = Client::where('entreprise_id', $request->user()->entreprise_id)
             ->where('actif', true)
-            ->orderBy('nom')
-            ->get();
+            ->orderBy('nom');
 
-        return response()->json(['data' => $clients]);
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        return response()->json(['data' => $query->get()]);
     }
 
     public function store(Request $request): JsonResponse
