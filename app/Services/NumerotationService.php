@@ -55,6 +55,34 @@ class NumerotationService
             'periode' => 'Ym',
             'padding' => 4,
         ],
+        'depense' => [
+            'table' => 'depenses',
+            'config' => null,
+            'defaut' => 'DEP',
+            'periode' => 'Ym',
+            'padding' => 4,
+        ],
+        'declaration_tva' => [
+            'table' => 'declarations_tva',
+            'config' => null,
+            'defaut' => 'TVA',
+            'periode' => 'Ym',
+            'padding' => 4,
+        ],
+        'retour_fournisseur' => [
+            'table' => 'retours_fournisseur',
+            'config' => null,
+            'defaut' => 'RFO',
+            'periode' => 'Ym',
+            'padding' => 4,
+        ],
+        'immobilisation' => [
+            'table' => 'immobilisations',
+            'config' => null,
+            'defaut' => 'IMM',
+            'periode' => 'Y',
+            'padding' => 6,
+        ],
     ];
 
     /**
@@ -204,8 +232,11 @@ class NumerotationService
 
     private function prefixe(int $entrepriseId, array $format): string
     {
-        $prefixe = Configuration::where('entreprise_id', $entrepriseId)
-            ->value($format['config']) ?: $format['defaut'];
+        $prefixe = ! empty($format['config'])
+            ? Configuration::where('entreprise_id', $entrepriseId)->value($format['config'])
+            : null;
+
+        $prefixe = $prefixe ?: $format['defaut'];
 
         return isset($format['suffixe'])
             ? "{$prefixe}-{$format['suffixe']}"

@@ -21,10 +21,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'sessions_caisse_obligatoires',
     'prefixe_numero_vente',
     'gestion_clients_activee',
+    'tva_activee',
+    'taux_tva_defaut',
 ])]
 class Configuration extends Model
 {
     use BelongsToEntreprise, HasFactory;
+
+    protected function casts(): array
+    {
+        return [
+            'tva_activee'     => 'boolean',
+            'taux_tva_defaut' => 'decimal:2',
+        ];
+    }
 
     public function entreprise(): BelongsTo
     {

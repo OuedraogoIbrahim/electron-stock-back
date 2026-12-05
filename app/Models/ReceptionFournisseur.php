@@ -8,10 +8,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 #[Fillable([
     'entreprise_id', 'id_local', 'fournisseur_id', 'entrepot_id', 'reference_facture',
-    'remise', 'montant_total', 'statut_paiement', 'montant_paye', 'user_id', 'created_at',
+    'remise', 'total_ht', 'tva_montant', 'taux_tva_appliques', 'montant_total', 'statut_paiement', 'montant_paye', 'montant_avoirs_imputes', 'user_id', 'created_at',
 ])]
 class ReceptionFournisseur extends Model
 {
@@ -19,13 +20,19 @@ class ReceptionFournisseur extends Model
 
     protected $table = 'receptions_fournisseur';
 
-    public $timestamps = false;
+    public const SOLDE_RESTANT_SQL = 'CASE WHEN montant_total > montant_paye + montant_avoirs_imputes THEN montant_total - montant_paye - montant_avoirs_imputes ELSE 0 END';
+
+    protected $appends = ['montant_restant'];
 
     protected function casts(): array
     {
         return [
+            'total_ht'        => 'decimal:2',
+            'tva_montant'     => 'decimal:2',
+            'taux_tva_appliques' => 'array',
             'montant_total'   => 'decimal:2',
             'montant_paye'    => 'decimal:2',
+            'montant_avoirs_imputes' => 'decimal:2',
             'created_at'      => 'datetime',
         ];
     }
@@ -53,6 +60,37 @@ class ReceptionFournisseur extends Model
     public function paiements(): HasMany
     {
         return $this->hasMany(PaiementDetteFournisseur::class, 'reception_fournisseur_id');
+    }
+
+    public function retours(): HasMany
+    {
+        return $this->hasMany(RetourFournisseur::class, 'reception_fournisseur_id');
+    }
+
+    public function imputationsAvoirs(): HasMany
+    {
+        return $this->hasMany(UtilisationAvoirFournisseur::class, 'reception_fournisseur_id');
+    }
+
+    public function justificatif(): MorphOne
+    {
+        return $this->morphOne(DocumentJustificatif::class, 'entite_liee');
+    }
+
+    public function getMontantRestantAttribute(): float
+    {
+        return max(0, round((float) $this->montant_total - (float) $this->montant_paye - (float) $this->montant_avoirs_imputes, 2));
+    }
+
+    public function mettreAJourReglement(array $attributs): void
+    {
+        $this->fill($attributs);
+        $this->statut_paiement = match (true) {
+            $this->montant_restant === 0.0 => 'payee',
+            (float) $this->montant_paye > 0 || (float) $this->montant_avoirs_imputes > 0 => 'partielle',
+            default => 'impayee',
+        };
+        $this->save();
     }
 
     /**

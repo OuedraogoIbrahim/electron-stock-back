@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'entreprise_id', 'id_local', 'categorie_id', 'nom', 'description', 'code_barre',
-    'unite_mesure', 'prix_achat', 'prix_vente', 'photo', 'a_variantes',
+    'unite_mesure', 'prix_achat', 'prix_vente', 'taux_tva', 'photo', 'a_variantes',
     'seuil_alerte_stock', 'actif',
 ])]
 class Produit extends Model
@@ -23,6 +23,7 @@ class Produit extends Model
         return [
             'prix_achat'   => 'decimal:2',
             'prix_vente'   => 'decimal:2',
+            'taux_tva'     => 'decimal:2',
             'a_variantes'  => 'boolean',
             // 'actif'        => 'boolean',
         ];

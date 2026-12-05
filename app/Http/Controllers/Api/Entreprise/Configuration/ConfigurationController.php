@@ -43,6 +43,8 @@ class ConfigurationController extends Controller
             'sessions_caisse_obligatoires'         => 'sometimes|boolean',
             'prefixe_numero_vente'                 => 'sometimes|string|max:20',
             'gestion_clients_activee'              => 'sometimes|boolean',
+            'tva_activee'                          => 'sometimes|boolean',
+            'taux_tva_defaut'                      => 'sometimes|numeric|min:0|max:100',
         ]);
 
         $configuration = $request->user()

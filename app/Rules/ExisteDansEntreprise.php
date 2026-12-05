@@ -63,6 +63,11 @@ class ExisteDansEntreprise implements ValidationRule
         'stock_lots'             => self::DIRECTE,
         'mouvements_stock'       => self::DIRECTE,
         'users'                  => self::DIRECTE,
+        'categories_depense'     => self::DIRECTE,
+        'depenses'               => self::DIRECTE,
+        'comptes_tresorerie'     => self::DIRECTE,
+        'mouvements_tresorerie'  => self::DIRECTE,
+        'declarations_tva'       => self::DIRECTE,
 
         // Un rôle système est commun à toutes les entreprises (`entreprise_id NULL`) :
         // sans ce cas, aucun utilisateur ne pourrait plus se voir attribuer
@@ -97,6 +102,11 @@ class ExisteDansEntreprise implements ValidationRule
         'users'                  => 'Cet utilisateur',
         'roles'                  => 'Ce rôle',
         'variantes_produits'     => 'Cette variante',
+        'categories_depense'     => 'La catégorie de dépense sélectionnée',
+        'depenses'               => 'Cette dépense',
+        'comptes_tresorerie'     => 'Ce compte de trésorerie',
+        'mouvements_tresorerie'  => 'Ce mouvement de trésorerie',
+        'declarations_tva'       => 'Cette déclaration de TVA',
     ];
 
     /**

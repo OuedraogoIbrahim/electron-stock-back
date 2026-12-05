@@ -29,7 +29,8 @@ require __DIR__ .'/entreprise/Vente.php';
 require __DIR__ .'/entreprise/Fournisseur.php';
 require __DIR__ .'/entreprise/Dashboard.php';
 require __DIR__ .'/entreprise/Facturation.php';
-// require __DIR__ .'/entreprise/Reports.php';
+require __DIR__ .'/entreprise/Finance.php';
+require __DIR__ .'/entreprise/Reports.php';
 
 // ─── Assistant IA ────────────────────────────────────────────────────────────
 // Route::middleware(['auth:sanctum', 'permission:ai.chat'])

@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\Configuration;
 use App\Models\LigneVente;
 use App\Models\PaiementVente;
+use App\Models\Produit;
 use App\Models\SessionCaisse;
 use App\Models\Stock;
 use App\Models\Vente;
@@ -17,33 +18,28 @@ class VenteService
     public function __construct(
         private MouvementStockService $mouvementService,
         private NumerotationService $numerotation,
+        private TresorerieService $tresorerieService,
     ) {}
 
     public function creer(array $data): Vente
     {
         return DB::transaction(function () use ($data) {
             $this->verifierSessionCaisse($data);
-            $this->verifierCreditClient($data);
+            $calcul = $this->calculerTotauxVente($data);
+            $this->verifierCreditClient($data, $calcul['total_ttc']);
 
-            $sousTotal = 0;
             $lignesAPersister = [];
-
-            foreach ($data['lignes'] as $ligne) {
-                $totalLigne = $this->calculerTotalLigne($ligne);
-                $sousTotal += $totalLigne;
-
+            foreach ($calcul['lignes'] as $ligne) {
                 $stock = Stock::where('produit_id', $ligne['produit_id'])
                     ->where('variante_id', $ligne['variante_id'] ?? null)
                     ->where('entrepot_id', $data['entrepot_id'])
                     ->first();
 
                 $lignesAPersister[] = array_merge($ligne, [
-                    'total_ligne'                 => $totalLigne,
                     'cout_moyen_pondere_snapshot' => $stock->cout_moyen_pondere ?? 0,
                 ]);
             }
 
-            $total = $this->appliquerRemiseGlobale($sousTotal, $data);
             $numero = $this->numerotation->suivant($data['entreprise_id'], 'vente');
 
             $vente = Vente::create([
@@ -55,10 +51,12 @@ class VenteService
                 'numero'                => $numero,
                 'type'                  => 'vente',
                 'statut'                => 'validee',
-                'sous_total'            => $sousTotal,
+                'sous_total'            => $calcul['sous_total'],
                 'remise_globale_type'   => $data['remise_globale_type'] ?? null,
                 'remise_globale_valeur' => $data['remise_globale_valeur'] ?? null,
-                'total'                 => $total,
+                'total_ht'              => $calcul['total_ht'],
+                'tva_montant'           => $calcul['tva_montant'],
+                'total'                 => $calcul['total_ttc'],
                 'statut_paiement'       => 'impayee',
                 'montant_paye'          => 0,
                 'user_id'               => $data['user_id'],
@@ -75,6 +73,8 @@ class VenteService
                     'remise_type'                 => $ligne['remise_type'] ?? null,
                     'remise_valeur'               => $ligne['remise_valeur'] ?? null,
                     'total_ligne'                 => $ligne['total_ligne'],
+                    'taux_tva'                    => $ligne['taux_tva'],
+                    'tva_montant'                 => $ligne['tva_montant'],
                     'cout_moyen_pondere_snapshot' => $ligne['cout_moyen_pondere_snapshot'],
                     'created_at'                  => now(),
                 ]);
@@ -118,13 +118,30 @@ class VenteService
             $numero = $this->numerotation->suivant($venteOrigine->entreprise_id, 'avoir');
 
             $lignesAPersister = [];
-            $sousTotal = 0;
+            $sousTotalHT = 0.0;
+            $tvaTotale = 0.0;
 
             foreach ($lignesRetour as $ligne) {
-                $totalLigne = $ligne['quantite'] * $ligne['prix_unitaire'];
-                $sousTotal += $totalLigne;
-                $lignesAPersister[] = array_merge($ligne, ['total_ligne' => $totalLigne]);
+                $ligneOrigine = $venteOrigine->lignes
+                    ->where('produit_id', $ligne['produit_id'])
+                    ->where('variante_id', $ligne['variante_id'] ?? null)
+                    ->first();
+
+                $totalLigne = round($ligne['quantite'] * $ligne['prix_unitaire'], 2);
+                $tauxTva = (float) ($ligneOrigine?->taux_tva ?? 0);
+                $tvaLigne = $tauxTva > 0 ? round($totalLigne * ($tauxTva / 100), 2) : 0.0;
+
+                $sousTotalHT += $totalLigne;
+                $tvaTotale += $tvaLigne;
+
+                $lignesAPersister[] = array_merge($ligne, [
+                    'total_ligne' => $totalLigne,
+                    'taux_tva'    => $tauxTva,
+                    'tva_montant' => $tvaLigne,
+                ]);
             }
+
+            $totalTTC = round($sousTotalHT + $tvaTotale, 2);
 
             $avoir = Vente::create([
                 'entreprise_id'     => $venteOrigine->entreprise_id,
@@ -134,15 +151,29 @@ class VenteService
                 'type'              => 'avoir',
                 'vente_origine_id'  => $venteOrigine->id,
                 'statut'            => 'validee',
-                'sous_total'        => $sousTotal,
-                'total'             => $sousTotal,
+                'sous_total'        => $sousTotalHT,
+                'total_ht'          => $sousTotalHT,
+                'tva_montant'       => round($tvaTotale, 2),
+                'total'             => $totalTTC,
                 'statut_paiement'   => 'payee',
-                'montant_paye'      => $sousTotal,
+                'montant_paye'      => $totalTTC,
                 'user_id'           => $userId,
                 'created_at'        => now(),
             ]);
 
             foreach ($lignesAPersister as $ligne) {
+                $ligneOrigine = $venteOrigine->lignes
+                    ->where('produit_id', $ligne['produit_id'])
+                    ->where('variante_id', $ligne['variante_id'] ?? null)
+                    ->first();
+
+                $cmpSnapshot = $ligneOrigine?->cout_moyen_pondere_snapshot
+                    ?? Stock::where('produit_id', $ligne['produit_id'])
+                        ->where('variante_id', $ligne['variante_id'] ?? null)
+                        ->where('entrepot_id', $venteOrigine->entrepot_id)
+                        ->value('cout_moyen_pondere')
+                    ?? 0;
+
                 LigneVente::create([
                     'vente_id'                    => $avoir->id,
                     'produit_id'                  => $ligne['produit_id'],
@@ -150,7 +181,9 @@ class VenteService
                     'quantite'                    => $ligne['quantite'],
                     'prix_unitaire'               => $ligne['prix_unitaire'],
                     'total_ligne'                 => $ligne['total_ligne'],
-                    'cout_moyen_pondere_snapshot' => 0,
+                    'taux_tva'                    => $ligne['taux_tva'],
+                    'tva_montant'                 => $ligne['tva_montant'],
+                    'cout_moyen_pondere_snapshot' => $cmpSnapshot,
                     'created_at'                  => now(),
                 ]);
 
@@ -166,6 +199,11 @@ class VenteService
                     'source_id'     => $avoir->id,
                     'user_id'       => $userId,
                 ]);
+            }
+
+            if ((float) $venteOrigine->montant_paye > 0) {
+                $modeOrigine = $venteOrigine->paiements()->where('mode_paiement', '!=', 'credit')->value('mode_paiement') ?? 'especes';
+                $this->tresorerieService->enregistrerPourAvoirVente($avoir, $modeOrigine);
             }
 
             return $avoir->fresh(['lignes']);
@@ -185,6 +223,12 @@ class VenteService
         ]);
 
         $this->recalculerStatutPaiement($vente);
+
+        $this->tresorerieService->enregistrerPourPaiementVente(
+            $vente,
+            $paiement,
+            isset($paiementData['compte_tresorerie_id']) ? (int) $paiementData['compte_tresorerie_id'] : null
+        );
 
         return $paiement;
     }
@@ -263,7 +307,70 @@ class VenteService
         }
     }
 
-    private function verifierCreditClient(array $data): void
+    /**
+     * Calcule sous-total HT, remise globale, TVA par ligne selon Configuration/Produit, et total TTC.
+     */
+    private function calculerTotauxVente(array $data): array
+    {
+        $config     = Configuration::where('entreprise_id', $data['entreprise_id'])->first();
+        $tvaActivee = (bool) ($config?->tva_activee ?? false);
+        $tauxDefaut = (float) ($config?->taux_tva_defaut ?? 18.0);
+
+        $produitIds = collect($data['lignes'])->pluck('produit_id')->unique()->all();
+        $produitsTaux = $tvaActivee
+            ? Produit::where('entreprise_id', $data['entreprise_id'])
+                ->whereIn('id', $produitIds)
+                ->pluck('taux_tva', 'id')
+            : collect();
+
+        $sousTotal = 0.0;
+        $lignesCalc = [];
+
+        foreach ($data['lignes'] as $ligne) {
+            $totalLigne = $this->calculerTotalLigne($ligne);
+            $sousTotal += $totalLigne;
+
+            $tauxLigne = 0.0;
+            if ($tvaActivee) {
+                if (array_key_exists('taux_tva', $ligne) && $ligne['taux_tva'] !== null) {
+                    $tauxLigne = (float) $ligne['taux_tva'];
+                } else {
+                    $tauxProduit = $produitsTaux->get($ligne['produit_id']);
+                    $tauxLigne = $tauxProduit !== null ? (float) $tauxProduit : $tauxDefaut;
+                }
+            }
+
+            $lignesCalc[] = array_merge($ligne, [
+                'total_ligne' => $totalLigne,
+                'taux_tva'    => $tauxLigne,
+            ]);
+        }
+
+        $totalHT = $this->appliquerRemiseGlobale($sousTotal, $data);
+        $ratio = $sousTotal > 0 ? ($totalHT / $sousTotal) : 1.0;
+
+        $tvaMontant = 0.0;
+        foreach ($lignesCalc as &$l) {
+            $tvaLigne = $tvaActivee && $l['taux_tva'] > 0
+                ? round(($l['total_ligne'] * $ratio) * ($l['taux_tva'] / 100), 2)
+                : 0.0;
+            $l['tva_montant'] = $tvaLigne;
+            $tvaMontant += $tvaLigne;
+        }
+        unset($l);
+
+        $tvaMontant = round($tvaMontant, 2);
+
+        return [
+            'sous_total'  => round($sousTotal, 2),
+            'total_ht'    => round($totalHT, 2),
+            'tva_montant' => $tvaMontant,
+            'total_ttc'   => round($totalHT + $tvaMontant, 2),
+            'lignes'      => $lignesCalc,
+        ];
+    }
+
+    private function verifierCreditClient(array $data, float $totalVente): void
     {
         if (empty($data['client_id'])) {
             return;
@@ -275,12 +382,6 @@ class VenteService
         if (!$client || $client->limite_credit === null) {
             return;
         }
-
-        $sousTotal = 0;
-        foreach ($data['lignes'] as $ligne) {
-            $sousTotal += $this->calculerTotalLigne($ligne);
-        }
-        $totalVente = $this->appliquerRemiseGlobale($sousTotal, $data);
 
         $montantPaye = collect($data['paiements'] ?? [])->sum('montant');
         $resteDu = max(0, $totalVente - $montantPaye);

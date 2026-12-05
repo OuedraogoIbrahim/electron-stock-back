@@ -8,6 +8,7 @@ use App\Models\MouvementStock;
 use App\Models\Stock;
 use App\Models\StockLot;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Service centralisé pour tous les mouvements de stock.
@@ -51,9 +52,13 @@ class MouvementStockService
             // Verrouillage pessimiste : deux mouvements simultanés s'enchaînent
             $stock = Stock::where('id', $stock->id)->lockForUpdate()->first();
 
-            $delta = $this->calculerDelta($data['type'], $data['quantite'], $data['sens'] ?? null);
+            $etatAvant = ['source' => $stock->only(['quantite', 'cout_moyen_pondere'])];
+            $delta = MouvementStock::deltaQuantite($data['type'], $data['quantite'], $data['sens'] ?? null);
 
             $nouvelleQuantite = $stock->quantite + $delta;
+            if ($nouvelleQuantite < 0 && ($data['exiger_stock_disponible'] ?? false)) {
+                throw ValidationException::withMessages(['lignes' => 'Le stock disponible dans l’entrepôt est insuffisant pour ce retour.']);
+            }
             $this->verifierStockNegatifAutorise($nouvelleQuantite, $data['entreprise_id']);
 
             // ── Traitement du mouvement ───────────────────────────────────────
@@ -72,7 +77,7 @@ class MouvementStockService
 
             // ── Transfert : entrée sur la destination ─────────────────────────
             if ($data['type'] === 'transfert') {
-                $this->appliquerEntreeTransfert($data, $cmpApres, $methode);
+                $etatAvant['destination'] = $this->appliquerEntreeTransfert($data, $cmpApres);
             }
 
             // ── Création du mouvement ─────────────────────────────────────────
@@ -88,6 +93,7 @@ class MouvementStockService
                 'sens'                     => $data['sens'] ?? null,
                 'prix_achat_unitaire'      => $data['prix_achat_unitaire'] ?? null,
                 'cout_moyen_pondere_apres' => $cmpApres,
+                'etat_stock_avant'        => $etatAvant,
                 'motif'                    => $data['motif'] ?? null,
                 'source_type'              => $data['source_type'] ?? 'manuel',
                 'source_id'                => $data['source_id'] ?? null,
@@ -307,7 +313,7 @@ class MouvementStockService
     /**
      * Crée un lot et incrémente le stock sur l'entrepôt de destination d'un transfert.
      */
-    private function appliquerEntreeTransfert(array $data, float $cmpOrigine, string $methode): void
+    private function appliquerEntreeTransfert(array $data, float $cmpOrigine): array
     {
         $stockDest = $this->getOrCreateStockLine(
             $data['produit_id'],
@@ -315,6 +321,7 @@ class MouvementStockService
             $data['entrepot_destination_id']
         );
         $stockDest = Stock::where('id', $stockDest->id)->lockForUpdate()->first();
+        $etatAvant = $stockDest->only(['quantite', 'cout_moyen_pondere']);
 
         // Créer un lot sur la destination (le lot "voyage" avec le coût source)
         StockLot::create([
@@ -338,6 +345,8 @@ class MouvementStockService
             $data['entrepot_destination_id']
         );
         $stockDest->fresh()->update(['cout_moyen_pondere' => $nouveauCmp]);
+
+        return $etatAvant;
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -378,19 +387,6 @@ class MouvementStockService
             return $prixEntree;
         }
         return (($ancienCMP * $ancienneQte) + ($prixEntree * $qteEntree)) / $nouvelleQte;
-    }
-
-    /**
-     * Calcule le delta à appliquer sur la quantité selon le type de mouvement.
-     */
-    private function calculerDelta(string $type, int $quantite, ?string $sens): int
-    {
-        return match ($type) {
-            'entree'     => $quantite,
-            'sortie'     => -$quantite,
-            'transfert'  => -$quantite,
-            'ajustement' => $sens === 'negatif' ? -$quantite : $quantite,
-        };
     }
 
     // ──────────────────────────────────────────────────────────────────────────

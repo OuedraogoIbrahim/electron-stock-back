@@ -77,6 +77,18 @@ class PermissionSeeder extends Seeder
 
             // Assistant IA
             ['code' => 'ai.chat', 'nom' => 'Accès à l\'assistant IA', 'module' => 'ia'],
+
+            // Finances & Dépenses
+            ['code' => 'depense.view', 'nom' => 'Voir les dépenses et charges', 'module' => 'finance'],
+            ['code' => 'depense.manage', 'nom' => 'Créer, modifier ou annuler des dépenses', 'module' => 'finance'],
+            ['code' => 'tresorerie.view', 'nom' => 'Consulter les comptes et mouvements de trésorerie', 'module' => 'finance'],
+            ['code' => 'tresorerie.manage', 'nom' => 'Gérer la trésorerie et effectuer des virements', 'module' => 'finance'],
+            ['code' => 'tva.view', 'nom' => 'Consulter les déclarations de TVA', 'module' => 'finance'],
+            ['code' => 'tva.manage', 'nom' => 'Générer, déposer et payer les déclarations de TVA', 'module' => 'finance'],
+            ['code' => 'immobilisation.view', 'nom' => 'Consulter les immobilisations et les amortissements', 'module' => 'finance'],
+            ['code' => 'immobilisation.manage', 'nom' => 'Gérer les immobilisations et enregistrer les dotations', 'module' => 'finance'],
+            ['code' => 'exercice.view', 'nom' => 'Consulter les exercices et leurs états financiers', 'module' => 'finance'],
+            ['code' => 'exercice.manage', 'nom' => 'Gérer les soldes, ouvrir et clôturer les exercices comptables', 'module' => 'finance'],
         ];
 
         foreach ($permissions as $permission) {

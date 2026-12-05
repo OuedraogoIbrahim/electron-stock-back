@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\Entreprise\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\CategorieDepense;
+use App\Models\CompteTresorerie;
 use App\Models\Configuration;
 use App\Models\Entreprise;
 use App\Models\Entrepot;
@@ -247,6 +249,10 @@ class AuthController extends Controller
                 'est_principal' => true,
                 'actif'         => true,
             ]);
+
+            // 6. Créer les catégories de dépenses SYSCOHADA et comptes de trésorerie par défaut
+            CategorieDepense::creerCategoriesParDefaut($entreprise->id);
+            CompteTresorerie::creerComptesParDefaut($entreprise->id);
 
             return [$entreprise, $admin];
         });

@@ -1,24 +1,15 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\Entreprise\Reports\ReportsController;
+use Illuminate\Support\Facades\Route;
 
-// Route::middleware('auth:sanctum')->group(function () {
-//     // Rapport des ventes journalières (Z-cash)
-//     Route::get('/entreprise/reports/ventes-journalieres', [ReportsController::class, 'ventesJournalieres']);
-//     
-//     // Rapport des ventes périodiques (semaine/mois/année)
-//     Route::get('/entreprise/reports/ventes-periodiques', [ReportsController::class, 'ventesPeriodiques']);
-//     
-//     // Rapport par vendeur
-//     Route::get('/entreprise/reports/par-vendeur', [ReportsController::class, 'parVendeur']);
-//     
-//     // Rapport par produit
-//     Route::get('/entreprise/reports/par-produit', [ReportsController::class, 'parProduit']);
-//     
-//     // Rapport par client
-//     Route::get('/entreprise/reports/par-client', [ReportsController::class, 'parClient']);
-//     
-//     // Rapport financier
-//     Route::get('/entreprise/reports/financier', [ReportsController::class, 'financier']);
-// });
+Route::middleware(['auth:sanctum', 'permission:report.view'])->group(function () {
+    Route::get('/entreprise/reports/ventes-journalieres', [ReportsController::class, 'ventesJournalieres']);
+    Route::get('/entreprise/reports/ventes-periodiques', [ReportsController::class, 'ventesPeriodiques']);
+    Route::get('/entreprise/reports/par-vendeur', [ReportsController::class, 'parVendeur']);
+    Route::get('/entreprise/reports/par-produit', [ReportsController::class, 'parProduit']);
+    Route::get('/entreprise/reports/par-client', [ReportsController::class, 'parClient']);
+    Route::get('/entreprise/reports/financier', [ReportsController::class, 'financier']);
+    Route::get('/entreprise/reports/financier/export-pdf', [ReportsController::class, 'exportFinancierPdf']);
+    Route::get('/entreprise/reports/financier/export-excel', [ReportsController::class, 'exportFinancierExcel']);
+});

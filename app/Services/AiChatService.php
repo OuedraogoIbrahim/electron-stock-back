@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\CategorieDepense;
 use App\Models\Client;
+use App\Models\Depense;
 use App\Models\Devis;
 use App\Models\Entrepot;
 use App\Models\Fournisseur;
@@ -11,8 +13,12 @@ use App\Models\Produit;
 use App\Models\SessionCaisse;
 use App\Models\Stock;
 use App\Models\Vente;
-use App\Services\VenteService;
+use App\Services\DepenseService;
 use App\Services\NumerotationService;
+use App\Services\RapportFinancierService;
+use App\Services\TresorerieService;
+use App\Services\TvaService;
+use App\Services\VenteService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use MoeMizrak\LaravelOpenrouter\DTO\ChatData;
@@ -44,9 +50,13 @@ Ne parle JAMAIS des détails techniques (API, base de données, SQL, etc.).
 PROMPT;
 
     public function __construct(
-        protected OpenRouterRequest $openRouter,
-        protected VenteService      $venteService,
-        protected NumerotationService $numerotation,
+        protected OpenRouterRequest       $openRouter,
+        protected VenteService            $venteService,
+        protected NumerotationService     $numerotation,
+        protected DepenseService          $depenseService,
+        protected RapportFinancierService $rapportFinancier,
+        protected TresorerieService       $tresorerieService,
+        protected TvaService              $tvaService,
     ) {}
 
     /**
@@ -400,6 +410,96 @@ PROMPT;
                     ]
                 )
             ),
+
+            // ─── Outils Finances, Dépenses & Rentabilité (Lot A) ──────────────
+
+            new ToolCallData(
+                type: 'function',
+                function: new FunctionData(
+                    name: 'bilan_rentabilite',
+                    description: 'Calcule le compte de résultat simplifié (CA net, coût d\'achat CMP, marge brute, total des charges/dépenses par catégorie SYSCOHADA, résultat net d\'exploitation / bénéfice net) et la situation patrimoniale (valeur stock, créances, dettes) pour une période.',
+                    parameters: [
+                        'type'       => 'object',
+                        'properties' => [
+                            'periode' => [
+                                'type'        => 'string',
+                                'enum'        => ['jour', 'semaine', 'mois', 'annee'],
+                                'description' => 'Période à analyser (défaut : "mois").',
+                            ],
+                            'date_debut' => ['type' => 'string', 'description' => 'Date début optionnelle (YYYY-MM-DD).'],
+                            'date_fin'   => ['type' => 'string', 'description' => 'Date fin optionnelle (YYYY-MM-DD).'],
+                        ],
+                    ]
+                )
+            ),
+
+            new ToolCallData(
+                type: 'function',
+                function: new FunctionData(
+                    name: 'lister_depenses',
+                    description: 'Liste les dépenses et charges d\'exploitation de l\'entreprise sur une date ou période donnée.',
+                    parameters: [
+                        'type'       => 'object',
+                        'properties' => [
+                            'date'   => ['type' => 'string', 'description' => 'Date ou période ("aujourdhui", "hier", "semaine", "mois", ou YYYY-MM-DD).'],
+                            'limite' => ['type' => 'integer', 'description' => 'Nombre max à afficher (défaut 15).'],
+                        ],
+                    ]
+                )
+            ),
+
+            new ToolCallData(
+                type: 'function',
+                function: new FunctionData(
+                    name: 'creer_depense',
+                    description: 'Enregistre une nouvelle dépense / charge d\'exploitation (loyer, électricité, transport, salaire, fournitures, etc.).',
+                    parameters: [
+                        'type'       => 'object',
+                        'properties' => [
+                            'libelle'       => ['type' => 'string', 'description' => 'Libellé de la dépense.'],
+                            'montant'       => ['type' => 'number', 'description' => 'Montant total en XOF.'],
+                            'categorie'     => ['type' => 'string', 'description' => 'Nom ou mot-clé de la catégorie (ex: "Loyer", "Transport", "Électricité", "Salaire").'],
+                            'mode_paiement' => ['type' => 'string', 'enum' => ['especes', 'mobile_money', 'carte', 'virement', 'cheque', 'credit'], 'description' => 'Mode de paiement (défaut: especes).'],
+                            'date_depense'  => ['type' => 'string', 'description' => 'Date (YYYY-MM-DD, défaut aujourd\'hui).'],
+                        ],
+                        'required' => ['libelle', 'montant'],
+                    ]
+                )
+            ),
+
+            // ─── Outils Trésorerie & TVA (Lot B) ──────────────────────────────
+
+            new ToolCallData(
+                type: 'function',
+                function: new FunctionData(
+                    name: 'soldes_tresorerie',
+                    description: 'Retourne les soldes en temps réel des comptes de trésorerie (Caisse, Banque, Mobile Money) et le solde global disponible.',
+                    parameters: [
+                        'type'       => 'object',
+                        'properties' => (object) [],
+                    ]
+                )
+            ),
+
+            new ToolCallData(
+                type: 'function',
+                function: new FunctionData(
+                    name: 'etat_tva',
+                    description: 'Calcule l\'état de TVA SYSCOHADA sur une période (TVA collectée 443, TVA déductible achats & dépenses 445, TVA nette à payer 444 ou crédit à reporter).',
+                    parameters: [
+                        'type'       => 'object',
+                        'properties' => [
+                            'periode'    => [
+                                'type'        => 'string',
+                                'enum'        => ['jour', 'semaine', 'mois', 'annee'],
+                                'description' => 'Période à calculer (défaut : "mois").',
+                            ],
+                            'date_debut' => ['type' => 'string', 'description' => 'Date début optionnelle (YYYY-MM-DD).'],
+                            'date_fin'   => ['type' => 'string', 'description' => 'Date fin optionnelle (YYYY-MM-DD).'],
+                        ],
+                    ]
+                )
+            ),
         ];
     }
 
@@ -422,6 +522,11 @@ PROMPT;
                 'creer_fournisseur'       => $this->toolCreerFournisseur($entrepriseId, $args),
                 'creer_vente'             => $this->toolCreerVente($entrepriseId, $args),
                 'creer_devis'             => $this->toolCreerDevis($entrepriseId, $args),
+                'bilan_rentabilite'       => $this->toolBilanRentabilite($entrepriseId, $args),
+                'lister_depenses'         => $this->toolListerDepenses($entrepriseId, $args),
+                'creer_depense'           => $this->toolCreerDepense($entrepriseId, $args),
+                'soldes_tresorerie'       => $this->toolSoldesTresorerie($entrepriseId),
+                'etat_tva'                => $this->toolEtatTva($entrepriseId, $args),
                 default                   => ['erreur' => "Outil inconnu : $name"],
             };
         } catch (\Throwable $e) {
@@ -980,6 +1085,150 @@ PROMPT;
             'nb_articles' => count($lignesDevis),
         ];
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Outils Finances & Dépenses (Lot A)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private function toolBilanRentabilite(int $entrepriseId, array $args): array
+    {
+        [$debut, $fin, $label] = $this->rapportFinancier->resolveDates(
+            $args['periode'] ?? 'mois',
+            $args['date_debut'] ?? null,
+            $args['date_fin'] ?? null
+        );
+
+        $resultat  = $this->rapportFinancier->compteResultat($entrepriseId, $debut, $fin);
+        $situation = $this->rapportFinancier->situationPatrimoniale($entrepriseId);
+
+        return [
+            'periode'                    => $label,
+            'ca_brut_xof'                => $resultat['ca_brut'],
+            'avoirs_xof'                 => $resultat['avoirs'],
+            'ca_net_xof'                 => $resultat['ca_net'],
+            'cout_marchandises_xof'      => $resultat['cout_achats_marchandises_vendues'],
+            'marge_brute_xof'            => $resultat['marge_brute'],
+            'taux_marge_pct'             => $resultat['taux_marge_pct'],
+            'charges_total_xof'          => $resultat['charges_total_ttc'],
+            'charges_par_categorie'      => $resultat['charges_par_categorie'],
+            'ecarts_caisse_xof'          => $resultat['ecarts_caisse'],
+            'pertes_inventaire_xof'      => $resultat['pertes_inventaire'],
+            'excedents_inventaire_xof'   => $resultat['excedents_inventaire'],
+            'nb_ecarts_inventaire_sans_cout' => $resultat['nb_ecarts_inventaire_sans_cout'],
+            'benefice_net_exploitation'  => $resultat['resultat_net_exploitation'],
+            'taux_rentabilite_pct'       => $resultat['taux_rentabilite_pct'],
+            'valeur_stock_cmp_xof'       => $situation['valeur_stock_cmp'],
+            'creances_clients_xof'       => $situation['creances_clients_total'],
+            'dettes_fournisseurs_xof'    => $situation['dettes_fournisseurs_total'],
+        ];
+    }
+
+    private function toolListerDepenses(int $entrepriseId, array $args): array
+    {
+        [$debut, $fin, $label] = $this->resolveDateRange($args, 'mois');
+        $limite = min(max((int) ($args['limite'] ?? 15), 1), 30);
+
+        $query = Depense::where('entreprise_id', $entrepriseId)
+            ->where('statut', '!=', 'annulee')
+            ->whereBetween('date_depense', [$debut->toDateString(), $fin->toDateString()])
+            ->with('categorie:id,nom,code_syscohada');
+
+        $total     = (float) (clone $query)->sum('montant_ttc');
+        $nbTotal   = (clone $query)->count();
+        $depenses  = $query->orderByDesc('date_depense')->limit($limite)->get();
+
+        return [
+            'periode'     => $label,
+            'nb_total'    => $nbTotal,
+            'total_xof'   => $total,
+            'depenses'    => $depenses->map(fn (Depense $d) => [
+                'numero'         => $d->numero,
+                'date'           => $d->date_depense?->format('d/m/Y'),
+                'libelle'        => $d->libelle,
+                'categorie'      => $d->categorie?->nom,
+                'code_syscohada' => $d->categorie?->code_syscohada,
+                'montant_xof'    => (float) $d->montant_ttc,
+                'mode_paiement'  => $d->mode_paiement,
+                'statut'         => $d->statut,
+            ])->toArray(),
+        ];
+    }
+
+    private function toolCreerDepense(int $entrepriseId, array $args): array
+    {
+        $libelle = trim($args['libelle'] ?? '');
+        $montant = (float) ($args['montant'] ?? 0);
+
+        if ($libelle === '' || $montant <= 0) {
+            return ['succes' => false, 'erreur' => 'Le libellé et un montant positif sont obligatoires.'];
+        }
+
+        if (! CategorieDepense::where('entreprise_id', $entrepriseId)->exists()) {
+            CategorieDepense::creerCategoriesParDefaut($entrepriseId);
+        }
+
+        $categorieKeyword = trim($args['categorie'] ?? '');
+        $categorie        = null;
+
+        if ($categorieKeyword !== '') {
+            $categorie = CategorieDepense::where('entreprise_id', $entrepriseId)
+                ->where('actif', true)
+                ->where(function ($q) use ($categorieKeyword) {
+                    $q->where('nom', 'like', "%{$categorieKeyword}%")
+                      ->orWhere('code_syscohada', $categorieKeyword);
+                })
+                ->first();
+        }
+
+        if (! $categorie) {
+            $categorie = CategorieDepense::where('entreprise_id', $entrepriseId)
+                ->where('actif', true)
+                ->where('code_syscohada', '658')
+                ->first()
+                ?? CategorieDepense::where('entreprise_id', $entrepriseId)->where('actif', true)->first();
+        }
+
+        $userId = \App\Models\User::where('entreprise_id', $entrepriseId)->value('id');
+
+        $depense = $this->depenseService->creer([
+            'entreprise_id'        => $entrepriseId,
+            'date_depense'         => $args['date_depense'] ?? now()->toDateString(),
+            'categorie_depense_id' => $categorie->id,
+            'libelle'              => $libelle,
+            'montant_ht'           => $montant,
+            'tva_montant'          => 0,
+            'montant_ttc'          => $montant,
+            'mode_paiement'        => $args['mode_paiement'] ?? 'especes',
+            'statut'               => 'payee',
+            'user_id'              => $userId,
+        ]);
+
+        return [
+            'succes'         => true,
+            'message'        => "Dépense {$depense->numero} enregistrée ({$categorie->nom} — {$categorie->code_syscohada}) pour " . number_format($montant, 0, ',', ' ') . " XOF.",
+            'depense_id'     => $depense->id,
+            'numero'         => $depense->numero,
+            'categorie'      => $categorie->nom,
+            'code_syscohada' => $categorie->code_syscohada,
+            'montant_xof'    => (float) $depense->montant_ttc,
+        ];
+    }
+
+    private function toolSoldesTresorerie(int $entrepriseId): array
+    {
+        return $this->tresorerieService->soldesParEntreprise($entrepriseId);
+    }
+
+    private function toolEtatTva(int $entrepriseId, array $args): array
+    {
+        [$debut, $fin, $label] = $this->resolveDateRange($args, 'mois');
+
+        return array_merge(
+            ['periode_label' => $label],
+            $this->tvaService->calculerPeriode($entrepriseId, $debut, $fin)
+        );
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // Helpers
     // ─────────────────────────────────────────────────────────────────────────

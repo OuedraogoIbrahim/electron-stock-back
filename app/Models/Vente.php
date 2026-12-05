@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'entreprise_id', 'id_local', 'entrepot_id', 'client_id', 'session_caisse_id', 'numero',
     'type', 'vente_origine_id', 'statut',
-    'sous_total', 'remise_globale_type', 'remise_globale_valeur', 'total',
+    'sous_total', 'remise_globale_type', 'remise_globale_valeur', 'total_ht', 'tva_montant', 'total',
     'statut_paiement', 'montant_paye', 'user_id', 'created_at',
 ])]
 class Vente extends Model
@@ -26,6 +26,8 @@ class Vente extends Model
         return [
             'sous_total'              => 'decimal:2',
             'remise_globale_valeur'   => 'decimal:2',
+            'total_ht'                => 'decimal:2',
+            'tva_montant'             => 'decimal:2',
             'total'                   => 'decimal:2',
             'montant_paye'            => 'decimal:2',
             'created_at'              => 'datetime',

@@ -124,6 +124,7 @@ class ProduitController extends Controller
             'unite_mesure'       => 'sometimes|string|max:50',
             'prix_achat'         => 'required|numeric|min:0',
             'prix_vente'         => 'required|numeric|min:0',
+            'taux_tva'           => 'nullable|numeric|min:0|max:100',
             'a_variantes'        => 'required|boolean',
             'seuil_alerte_stock' => 'nullable|integer|min:0',
 
@@ -278,6 +279,7 @@ class ProduitController extends Controller
             'unite_mesure'       => 'sometimes|string|max:50',
             'prix_achat'         => 'sometimes|numeric|min:0',
             'prix_vente'         => 'sometimes|numeric|min:0',
+            'taux_tva'           => 'sometimes|nullable|numeric|min:0|max:100',
             'seuil_alerte_stock' => 'sometimes|nullable|integer|min:0',
             'actif'              => 'sometimes|boolean',
         ]);

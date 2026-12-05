@@ -36,9 +36,14 @@ class RoleSeeder extends Seeder
             ],
             'comptable' => [
                 'nom' => 'Comptable',
-                'description' => 'Consultation des rapports et de la valorisation',
+                'description' => 'Consultation des rapports, gestion des dépenses et valorisation',
                 'permissions' => [
                     'report.view', 'stock.view', 'produit.view',
+                    'depense.view', 'depense.manage',
+                    'tresorerie.view', 'tresorerie.manage',
+                    'tva.view', 'tva.manage',
+                    'immobilisation.view', 'immobilisation.manage',
+                    'exercice.view', 'exercice.manage',
                 ],
             ],
         ];

@@ -8,7 +8,13 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Entrepot;
+use App\Models\CategorieDepense;
 use App\Models\CategorieProduit;
+use App\Models\CompteTresorerie;
+use App\Models\DeclarationTva;
+use App\Models\Depense;
+use App\Models\Immobilisation;
+use App\Models\MouvementTresorerie;
 use App\Models\Produit;
 use App\Models\MouvementStock;
 use App\Models\Stock;
@@ -111,9 +117,9 @@ class SyncController extends Controller
         $fournisseursUpdatedAt = $fournisseursQuery->max('updated_at');
         $fournisseursCount = $fournisseursQuery->count();
 
-        // 14. Réceptions fournisseurs (created_at — immuable)
+        // 14. Réceptions fournisseurs
         $receptionsQuery = ReceptionFournisseur::where('entreprise_id', $entrepriseId);
-        $receptionsUpdatedAt = $receptionsQuery->max('created_at');
+        $receptionsUpdatedAt = $receptionsQuery->max(DB::raw('COALESCE(updated_at, created_at)'));
         $receptionsCount = $receptionsQuery->count();
 
         // 15. Factures
@@ -125,6 +131,41 @@ class SyncController extends Controller
         $devisQuery = Devis::where('entreprise_id', $entrepriseId);
         $devisUpdatedAt = $devisQuery->max('updated_at');
         $devisCount = $devisQuery->count();
+
+        // 17. Catégories de dépenses
+        $categoriesDepenseQuery = CategorieDepense::where('entreprise_id', $entrepriseId);
+        $categoriesDepenseUpdatedAt = $categoriesDepenseQuery->max('updated_at');
+        $categoriesDepenseCount = $categoriesDepenseQuery->count();
+
+        // 18. Dépenses
+        $depensesQuery = Depense::where('entreprise_id', $entrepriseId);
+        $depensesUpdatedAt = $depensesQuery->max('updated_at');
+        $depensesCount = $depensesQuery->count();
+
+        // 19. Comptes de trésorerie
+        $comptesTresorerieQuery = CompteTresorerie::where('entreprise_id', $entrepriseId);
+        $comptesTresorerieUpdatedAt = $comptesTresorerieQuery->max('updated_at');
+        $comptesTresorerieCount = $comptesTresorerieQuery->count();
+
+        // 20. Mouvements de trésorerie
+        $mouvementsTresorerieQuery = MouvementTresorerie::where('entreprise_id', $entrepriseId);
+        $mouvementsTresorerieUpdatedAt = $mouvementsTresorerieQuery->max('updated_at');
+        $mouvementsTresorerieCount = $mouvementsTresorerieQuery->count();
+
+        // 21. Déclarations TVA
+        $declarationsTvaQuery = DeclarationTva::where('entreprise_id', $entrepriseId);
+        $declarationsTvaUpdatedAt = $declarationsTvaQuery->max('updated_at');
+        $declarationsTvaCount = $declarationsTvaQuery->count();
+
+        $immobilisations = [];
+        if ($request->user()->can('immobilisation.view')) {
+            $biens = Immobilisation::where('entreprise_id', $entrepriseId);
+            $derniereMiseAJour = $biens->max('updated_at');
+            $immobilisations['immobilisations'] = [
+                'updated_at' => $derniereMiseAJour ? \Carbon\Carbon::parse($derniereMiseAJour)->toIso8601String() : null,
+                'count' => $biens->count(),
+            ];
+        }
 
         return response()->json([
             'data' => [
@@ -196,6 +237,27 @@ class SyncController extends Controller
                     'updated_at' => $devisUpdatedAt ? \Carbon\Carbon::parse($devisUpdatedAt)->toIso8601String() : null,
                     'count'      => $devisCount,
                 ],
+                'categories_depense' => [
+                    'updated_at' => $categoriesDepenseUpdatedAt ? \Carbon\Carbon::parse($categoriesDepenseUpdatedAt)->toIso8601String() : null,
+                    'count'      => $categoriesDepenseCount,
+                ],
+                'depenses' => [
+                    'updated_at' => $depensesUpdatedAt ? \Carbon\Carbon::parse($depensesUpdatedAt)->toIso8601String() : null,
+                    'count'      => $depensesCount,
+                ],
+                'comptes_tresorerie' => [
+                    'updated_at' => $comptesTresorerieUpdatedAt ? \Carbon\Carbon::parse($comptesTresorerieUpdatedAt)->toIso8601String() : null,
+                    'count'      => $comptesTresorerieCount,
+                ],
+                'mouvements_tresorerie' => [
+                    'updated_at' => $mouvementsTresorerieUpdatedAt ? \Carbon\Carbon::parse($mouvementsTresorerieUpdatedAt)->toIso8601String() : null,
+                    'count'      => $mouvementsTresorerieCount,
+                ],
+                'declarations_tva' => [
+                    'updated_at' => $declarationsTvaUpdatedAt ? \Carbon\Carbon::parse($declarationsTvaUpdatedAt)->toIso8601String() : null,
+                    'count'      => $declarationsTvaCount,
+                ],
+                ...$immobilisations,
             ],
         ]);
     }
@@ -319,6 +381,12 @@ class SyncController extends Controller
         $devisIds = $devis->pluck('id')->toArray();
         $lignesDevis = DB::table('lignes_devis')->whereIn('devis_id', $devisIds)->get();
 
+        $categoriesDepense = DB::table('categories_depense')->where('entreprise_id', $entrepriseId)->get();
+        $depenses = DB::table('depenses')->where('entreprise_id', $entrepriseId)->get();
+        $comptesTresorerie = DB::table('comptes_tresorerie')->where('entreprise_id', $entrepriseId)->get();
+        $mouvementsTresorerie = DB::table('mouvements_tresorerie')->where('entreprise_id', $entrepriseId)->get();
+        $declarationsTva = DB::table('declarations_tva')->where('entreprise_id', $entrepriseId)->get();
+
         return response()->json([
             'meta' => [
                 'version' => '1.0',
@@ -356,6 +424,11 @@ class SyncController extends Controller
                 'paiements_facture' => $paiementsFacture,
                 'devis' => $devis,
                 'lignes_devis' => $lignesDevis,
+                'categories_depense' => $categoriesDepense,
+                'depenses' => $depenses,
+                'comptes_tresorerie' => $comptesTresorerie,
+                'mouvements_tresorerie' => $mouvementsTresorerie,
+                'declarations_tva' => $declarationsTva,
             ],
         ]);
     }

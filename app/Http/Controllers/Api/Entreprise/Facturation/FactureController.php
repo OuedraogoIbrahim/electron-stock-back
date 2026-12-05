@@ -121,12 +121,11 @@ class FactureController extends Controller
             return response()->json(['message' => 'Une facture existe déjà pour cette vente', 'data' => $existingFacture], 409);
         }
 
-        // Calculer les totaux depuis les lignes de vente
-        $sousTotal = $vente->lignes->sum('total_ligne');
-        $remiseGlobale = $vente->remise_globale_valeur ?? 0;
-        $totalHT = $sousTotal - $remiseGlobale;
-        $tva = 0; // Pour l'instant TVA à 0
-        $totalTTC = $totalHT + $tva;
+        // Reprendre les montants exacts HT / TVA / TTC calculés sur la vente
+        $sousTotal = (float) ($vente->sous_total ?? $vente->lignes->sum('total_ligne'));
+        $tva       = (float) ($vente->tva_montant ?? 0);
+        $totalTTC  = (float) $vente->total;
+        $totalHT   = (float) ($vente->total_ht > 0 ? $vente->total_ht : max(0, round($totalTTC - $tva, 2)));
 
         // Facture + lignes dans une seule transaction : la réservation du numéro
         // est annulée avec le reste si la création échoue (séquence sans trou).
@@ -273,6 +272,8 @@ class FactureController extends Controller
         $validated['user_id'] = $request->user()->id;
 
         $paiement = \App\Models\PaiementFacture::create($validated);
+
+        app(\App\Services\TresorerieService::class)->enregistrerPourPaiementFacture($facture, $paiement);
 
         return response()->json(['data' => $paiement], 201);
     }

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'entreprise_id', 'id_local', 'produit_id', 'variante_id', 'entrepot_id', 'entrepot_destination_id',
-    'type', 'quantite', 'sens', 'prix_achat_unitaire', 'cout_moyen_pondere_apres',
+    'type', 'quantite', 'sens', 'prix_achat_unitaire', 'cout_moyen_pondere_apres', 'etat_stock_avant',
     'motif', 'source_type', 'source_id', 'user_id',
 ])]
 class MouvementStock extends Model
@@ -20,6 +20,8 @@ class MouvementStock extends Model
     // Eloquent pluraliserait en "mouvement_stocks" — on force le bon nom.
     protected $table = 'mouvements_stock';
 
+    protected $hidden = ['etat_stock_avant'];
+
     // Uniquement created_at, géré automatiquement par useCurrent() en migration.
     // Un mouvement n'est jamais modifié après création — seulement compensé par un mouvement inverse.
     public $timestamps = false;
@@ -27,11 +29,21 @@ class MouvementStock extends Model
     protected function casts(): array
     {
         return [
-            'quantite'               => 'integer',
-            'prix_achat_unitaire'    => 'decimal:2',
+            'quantite' => 'integer',
+            'prix_achat_unitaire' => 'decimal:2',
             'cout_moyen_pondere_apres' => 'decimal:2',
-            'created_at'             => 'datetime',
+            'etat_stock_avant' => 'array',
+            'created_at' => 'datetime',
         ];
+    }
+
+    public static function deltaQuantite(string $type, int $quantite, ?string $sens): int
+    {
+        return match ($type) {
+            'entree' => $quantite,
+            'sortie', 'transfert' => -$quantite,
+            'ajustement' => $sens === 'negatif' ? -$quantite : $quantite,
+        };
     }
 
     public function produit(): BelongsTo

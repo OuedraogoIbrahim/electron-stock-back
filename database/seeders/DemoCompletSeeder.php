@@ -2,6 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Models\CategorieDepense;
+use App\Models\CompteTresorerie;
+use App\Models\Immobilisation;
+use App\Services\NumerotationService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -47,6 +51,9 @@ class DemoCompletSeeder extends Seeder
         $this->creerReceptions();
         $this->creerVentes();
         $this->creerMouvementsAjustement();
+        $this->creerDepenses();
+        $this->creerTresorerie();
+        $this->creerImmobilisations();
 
         $this->command->info('✅ Seeder complet terminé avec succès !');
         $this->command->table(
@@ -61,6 +68,8 @@ class DemoCompletSeeder extends Seeder
                 ['Fournisseurs', 15],
                 ['Réceptions', '~60 sur 6 mois'],
                 ['Ventes', '~200 sur 6 mois'],
+                ['Dépenses', '~45 sur 6 mois'],
+                ['Immobilisations', 3],
             ]
         );
     }
@@ -102,6 +111,16 @@ class DemoCompletSeeder extends Seeder
                 ->whereIn('produit_id',
                     DB::table('produits')->where('entreprise_id', $eid)->pluck('id')
                 )->delete();
+            DB::table('depenses')->where('entreprise_id', $eid)->delete();
+            DB::table('amortissements')->where('entreprise_id', $eid)->delete();
+            DB::table('immobilisations')->where('entreprise_id', $eid)->delete();
+            DB::table('soldes_ouverture')->where('entreprise_id', $eid)->delete();
+            DB::table('exercices_comptables')->where('entreprise_id', $eid)->delete();
+            DB::table('categories_depense')->where('entreprise_id', $eid)->delete();
+            DB::table('declarations_tva')->where('entreprise_id', $eid)->delete();
+            DB::table('mouvements_tresorerie')->where('entreprise_id', $eid)->delete();
+            DB::table('comptes_tresorerie')->where('entreprise_id', $eid)->delete();
+            DB::table('compteurs_documents')->where('entreprise_id', $eid)->delete();
             DB::table('sessions_caisse')->where('entreprise_id', $eid)->delete();
             DB::table('clients')->where('entreprise_id', $eid)->delete();
             DB::table('fournisseurs')->where('entreprise_id', $eid)->delete();
@@ -131,13 +150,18 @@ class DemoCompletSeeder extends Seeder
 
         // Toujours créer une nouvelle entreprise dédiée à la démo
         $this->entrepriseId = DB::table('entreprises')->insertGetId([
-            'nom'        => 'Boutique Centrale SARL',
-            'adresse'    => 'Avenue Kwamé N\'Krumah, Ouagadougou',
-            'telephone'  => '+22625000000',
-            'email'      => 'contact@boutiquecentrale.bf',
-            'actif'      => true,
-            'created_at' => now(),
-            'updated_at' => now(),
+            'nom'           => 'Boutique Centrale SARL',
+            'adresse'       => 'Avenue Kwamé N\'Krumah, Ouagadougou',
+            'telephone'     => '+22625000000',
+            'email'         => 'contact@boutiquecentrale.bf',
+            'ifu'           => '00145892B',
+            'rccm'          => 'BF-OUA-01-2024-B12-00418',
+            'regime_fiscal' => 'RSI (Régime Simplifié d\'Imposition)',
+            'mobile_money'  => '+22670000001',
+            'nom_banque'    => 'Coris Bank International',
+            'actif'         => true,
+            'created_at'    => now(),
+            'updated_at'    => now(),
         ]);
 
         DB::table('configurations')->insert([
@@ -152,6 +176,8 @@ class DemoCompletSeeder extends Seeder
             'sessions_caisse_obligatoires'        => false,
             'prefixe_numero_vente'                => 'VTE',
             'gestion_clients_activee'             => true,
+            'tva_activee'                         => false,
+            'taux_tva_defaut'                     => 18.00,
             'created_at'                          => now(),
             'updated_at'                          => now(),
         ]);
@@ -977,6 +1003,274 @@ class DemoCompletSeeder extends Seeder
     }
 
     // =========================================================================
+    // DÉPENSES & CATÉGORIES SYSCOHADA
+    // =========================================================================
+
+    private function creerDepenses(): void
+    {
+        $this->command->info('💸 Création des catégories SYSCOHADA et dépenses de démonstration...');
+
+        CategorieDepense::creerCategoriesParDefaut($this->entrepriseId);
+
+        $categories = DB::table('categories_depense')
+            ->where('entreprise_id', $this->entrepriseId)
+            ->pluck('id', 'code_syscohada')
+            ->toArray();
+
+        $templatesMensuels = [
+            ['code' => '622', 'libelle' => 'Loyer mensuel boutique & entrepôt', 'montant' => 175000, 'mode' => 'virement'],
+            ['code' => '661', 'libelle' => 'Salaires et primes équipe',          'montant' => 320000, 'mode' => 'virement'],
+            ['code' => '605', 'libelle' => 'Facture SONABEL + Internet Fibre',   'montant' => 48500,  'mode' => 'mobile_money'],
+            ['code' => '618', 'libelle' => 'Frais de livraison et carburant',    'montant' => 25000,  'mode' => 'especes'],
+            ['code' => '604', 'libelle' => 'Sachets, rouleaux caisse, papeterie','montant' => 14000,  'mode' => 'especes'],
+        ];
+
+        $depensesPonctuelles = [
+            ['code' => '624', 'libelle' => 'Réparation climatiseur magasin',     'montant' => 35000,  'mode' => 'especes'],
+            ['code' => '627', 'libelle' => 'Impression flyers et banderole',     'montant' => 28000,  'mode' => 'mobile_money'],
+            ['code' => '631', 'libelle' => 'Frais de tenue de compte Coris',     'montant' => 7500,   'mode' => 'virement'],
+            ['code' => '641', 'libelle' => 'Patente et taxe communale',          'montant' => 45000,  'mode' => 'cheque'],
+            ['code' => '658', 'libelle' => 'Frais de gardiennage et divers',     'montant' => 30000,  'mode' => 'especes'],
+        ];
+
+        $compteur = 0;
+
+        for ($mois = 5; $mois >= 0; $mois--) {
+            $baseDate = now()->subMonths($mois);
+            $ym       = $baseDate->format('Ym');
+
+            foreach ($templatesMensuels as $idx => $tpl) {
+                $catId = $categories[$tpl['code']] ?? reset($categories);
+                $jour  = min(28, 2 + $idx * 5);
+                $date  = $mois === 0
+                    ? min(now(), $baseDate->copy()->day($jour))
+                    : $baseDate->copy()->day($jour);
+
+                $compteur++;
+                $montant = (float) $tpl['montant'] + ($idx >= 2 ? rand(-3000, 5000) : 0);
+
+                DB::table('depenses')->insert([
+                    'entreprise_id'        => $this->entrepriseId,
+                    'numero'               => sprintf('DEP-%s-%04d', $ym, $compteur),
+                    'date_depense'         => $date->toDateString(),
+                    'categorie_depense_id' => $catId,
+                    'fournisseur_id'       => null,
+                    'libelle'              => $tpl['libelle'] . ' (' . $baseDate->format('m/Y') . ')',
+                    'montant_ht'           => $montant,
+                    'tva_montant'          => 0,
+                    'montant_ttc'          => $montant,
+                    'mode_paiement'        => $tpl['mode'],
+                    'statut'               => 'payee',
+                    'notes'                => 'Charge récurrente de démonstration',
+                    'user_id'              => $this->adminId,
+                    'created_at'           => $date,
+                    'updated_at'           => $date,
+                ]);
+            }
+
+            // 1 à 2 dépenses ponctuelles par mois
+            $nbPonctuelles = rand(1, 2);
+            for ($p = 0; $p < $nbPonctuelles; $p++) {
+                $tpl   = $depensesPonctuelles[array_rand($depensesPonctuelles)];
+                $catId = $categories[$tpl['code']] ?? reset($categories);
+                $date  = $mois === 0
+                    ? now()->subDays(rand(0, max(1, now()->day - 1)))
+                    : $baseDate->copy()->day(rand(5, 25));
+
+                $compteur++;
+                $montant = (float) $tpl['montant'] + rand(-2500, 7500);
+
+                DB::table('depenses')->insert([
+                    'entreprise_id'        => $this->entrepriseId,
+                    'numero'               => sprintf('DEP-%s-%04d', $ym, $compteur),
+                    'date_depense'         => $date->toDateString(),
+                    'categorie_depense_id' => $catId,
+                    'fournisseur_id'       => ! empty($this->fournisseurIds) && rand(0, 1) ? $this->fournisseurIds[array_rand($this->fournisseurIds)] : null,
+                    'libelle'              => $tpl['libelle'],
+                    'montant_ht'           => $montant,
+                    'tva_montant'          => 0,
+                    'montant_ttc'          => $montant,
+                    'mode_paiement'        => $tpl['mode'],
+                    'statut'               => rand(0, 5) === 0 ? 'validee' : 'payee',
+                    'notes'                => null,
+                    'user_id'              => $this->adminId,
+                    'created_at'           => $date,
+                    'updated_at'           => $date,
+                ]);
+            }
+        }
+
+        // 1 dépense datée d'aujourd'hui pour les tests temps réel
+        $compteur++;
+        DB::table('depenses')->insert([
+            'entreprise_id'        => $this->entrepriseId,
+            'numero'               => sprintf('DEP-%s-%04d', now()->format('Ym'), $compteur),
+            'date_depense'         => now()->toDateString(),
+            'categorie_depense_id' => $categories['618'] ?? reset($categories),
+            'fournisseur_id'       => null,
+            'libelle'              => 'Course livraison express client du jour',
+            'montant_ht'           => 5000,
+            'tva_montant'          => 0,
+            'montant_ttc'          => 5000,
+            'mode_paiement'        => 'especes',
+            'statut'               => 'payee',
+            'notes'                => 'Payé depuis la caisse',
+            'user_id'              => $this->adminId,
+            'created_at'           => now(),
+            'updated_at'           => now(),
+        ]);
+
+        $this->command->info("  ✓ 10 catégories SYSCOHADA et {$compteur} dépenses créées");
+    }
+
+    // =========================================================================
+    // TRÉSORERIE & COHÉRENCE LOT B
+    // =========================================================================
+
+    private function creerTresorerie(): void
+    {
+        $this->command->info('🏦 Initialisation des comptes et mouvements de trésorerie...');
+
+        // Aligner total_ht sur total / montant_total pour les données seedées sans TVA
+        DB::table('ventes')
+            ->where('entreprise_id', $this->entrepriseId)
+            ->update(['total_ht' => DB::raw('total'), 'tva_montant' => 0]);
+
+        DB::table('receptions_fournisseur')
+            ->where('entreprise_id', $this->entrepriseId)
+            ->update(['total_ht' => DB::raw('montant_total'), 'tva_montant' => 0]);
+
+        CompteTresorerie::creerComptesParDefaut($this->entrepriseId);
+
+        $comptes = CompteTresorerie::where('entreprise_id', $this->entrepriseId)->get()->keyBy('type');
+
+        if ($caisse = $comptes->get('caisse')) {
+            $caisse->update(['solde_initial' => 500000]);
+        }
+        if ($banque = $comptes->get('banque')) {
+            $banque->update([
+                'libelle'       => 'Coris Bank International',
+                'numero_compte' => 'BF021-01004-00014589201-45',
+                'solde_initial' => 2500000,
+            ]);
+        }
+        if ($mobile = $comptes->get('mobile_money')) {
+            $mobile->update([
+                'libelle'       => 'Orange Money / Moov Money',
+                'numero_compte' => '+22670000001',
+                'solde_initial' => 150000,
+            ]);
+        }
+
+        $resoudreCompteId = function (string $mode) use ($comptes): ?int {
+            return match ($mode) {
+                'especes'                   => $comptes->get('caisse')?->id,
+                'mobile_money'              => $comptes->get('mobile_money')?->id,
+                'carte', 'virement', 'cheque' => $comptes->get('banque')?->id,
+                default                     => null,
+            };
+        };
+
+        $batch = [];
+
+        // 1. Encaissements de ventes
+        $paiementsVentes = DB::table('paiements_vente as pv')
+            ->join('ventes as v', 'v.id', '=', 'pv.vente_id')
+            ->where('v.entreprise_id', $this->entrepriseId)
+            ->select(['pv.id', 'pv.mode_paiement', 'pv.montant', 'pv.created_at', 'v.numero', 'v.user_id'])
+            ->get();
+
+        foreach ($paiementsVentes as $pv) {
+            $compteId = $resoudreCompteId($pv->mode_paiement);
+            if (! $compteId || (float) $pv->montant <= 0) {
+                continue;
+            }
+            $date = Carbon::parse($pv->created_at ?? now())->toDateString();
+            $batch[] = [
+                'entreprise_id'        => $this->entrepriseId,
+                'compte_tresorerie_id' => $compteId,
+                'date_mouvement'       => $date,
+                'sens'                 => 'entree',
+                'montant'              => $pv->montant,
+                'libelle'              => "Encaissement vente {$pv->numero} ({$pv->mode_paiement})",
+                'type_operation'       => 'vente',
+                'source_type'          => 'paiement_vente',
+                'source_id'            => $pv->id,
+                'reference'            => $pv->numero,
+                'user_id'              => $pv->user_id ?? $this->adminId,
+                'created_at'           => $pv->created_at ?? now(),
+                'updated_at'           => $pv->created_at ?? now(),
+            ];
+        }
+
+        // 2. Règlements fournisseurs
+        $paiementsFournisseurs = DB::table('paiements_dette_fournisseur as pdf')
+            ->join('receptions_fournisseur as rf', 'rf.id', '=', 'pdf.reception_fournisseur_id')
+            ->where('rf.entreprise_id', $this->entrepriseId)
+            ->select(['pdf.id', 'pdf.mode_paiement', 'pdf.montant', 'pdf.date_paiement', 'rf.reference_facture', 'rf.id as rf_id', 'rf.user_id'])
+            ->get();
+
+        foreach ($paiementsFournisseurs as $pf) {
+            $compteId = $resoudreCompteId($pf->mode_paiement);
+            if (! $compteId || (float) $pf->montant <= 0) {
+                continue;
+            }
+            $ref = $pf->reference_facture ?: "#{$pf->rf_id}";
+            $batch[] = [
+                'entreprise_id'        => $this->entrepriseId,
+                'compte_tresorerie_id' => $compteId,
+                'date_mouvement'       => $pf->date_paiement ?? now()->toDateString(),
+                'sens'                 => 'sortie',
+                'montant'              => $pf->montant,
+                'libelle'              => "Règlement fournisseur {$ref} ({$pf->mode_paiement})",
+                'type_operation'       => 'achat',
+                'source_type'          => 'paiement_fournisseur',
+                'source_id'            => $pf->id,
+                'reference'            => $pf->reference_facture,
+                'user_id'              => $pf->user_id ?? $this->adminId,
+                'created_at'           => now(),
+                'updated_at'           => now(),
+            ];
+        }
+
+        // 3. Dépenses payées / validées hors crédit
+        $depenses = DB::table('depenses')
+            ->where('entreprise_id', $this->entrepriseId)
+            ->whereIn('statut', ['validee', 'payee'])
+            ->where('mode_paiement', '!=', 'credit')
+            ->get();
+
+        foreach ($depenses as $dep) {
+            $compteId = $resoudreCompteId($dep->mode_paiement);
+            if (! $compteId || (float) $dep->montant_ttc <= 0) {
+                continue;
+            }
+            $batch[] = [
+                'entreprise_id'        => $this->entrepriseId,
+                'compte_tresorerie_id' => $compteId,
+                'date_mouvement'       => $dep->date_depense,
+                'sens'                 => 'sortie',
+                'montant'              => $dep->montant_ttc,
+                'libelle'              => "Dépense {$dep->numero} — {$dep->libelle}",
+                'type_operation'       => 'depense',
+                'source_type'          => 'depense',
+                'source_id'            => $dep->id,
+                'reference'            => $dep->numero,
+                'user_id'              => $dep->user_id ?? $this->adminId,
+                'created_at'           => $dep->created_at ?? now(),
+                'updated_at'           => $dep->updated_at ?? now(),
+            ];
+        }
+
+        foreach (array_chunk($batch, 200) as $chunk) {
+            DB::table('mouvements_tresorerie')->insert($chunk);
+        }
+
+        $totalMvts = count($batch);
+        $this->command->info("  ✓ 3 comptes de trésorerie et {$totalMvts} mouvements générés");
+    }
+
+    // =========================================================================
     // HELPERS STATUT PAIEMENT
     // =========================================================================
 
@@ -987,6 +1281,34 @@ class DemoCompletSeeder extends Seeder
      * mois 2-3  : 50% payée | 30% partielle | 20% impayée
      * mois 0-1  : 30% payée | 35% partielle | 35% impayée
      */
+    private function creerImmobilisations(): void
+    {
+        $numerotation = app(NumerotationService::class);
+        $biens = [
+            ['Rayonnages de la boutique', '244', 350000, 0, 60, 14],
+            ['Ordinateur de caisse', '244', 525000, 25000, 36, 9],
+            ['Véhicule utilitaire', '245', 6850000, 850000, 60, 5],
+        ];
+
+        DB::transaction(function () use ($biens, $numerotation) {
+            foreach ($biens as [$libelle, $compte, $cout, $residuelle, $duree, $mois]) {
+                $acquisition = now()->subMonthsNoOverflow($mois)->toDateString();
+                Immobilisation::create([
+                    'entreprise_id' => $this->entrepriseId,
+                    'user_id' => $this->adminId,
+                    'numero' => $numerotation->suivant($this->entrepriseId, 'immobilisation'),
+                    'libelle' => $libelle,
+                    'compte_syscohada' => $compte,
+                    'date_acquisition' => $acquisition,
+                    'date_mise_en_service' => $acquisition,
+                    'valeur_acquisition' => $cout,
+                    'valeur_residuelle' => $residuelle,
+                    'duree_mois' => $duree,
+                ]);
+            }
+        });
+    }
+
     private function tirerStatutPaiement(int $mois): string
     {
         $rand = rand(1, 100);

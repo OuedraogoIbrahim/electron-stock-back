@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'vente_id', 'produit_id', 'variante_id', 'quantite', 'prix_unitaire',
-    'remise_type', 'remise_valeur', 'total_ligne', 'cout_moyen_pondere_snapshot', 'created_at',
+    'remise_type', 'remise_valeur', 'total_ligne', 'taux_tva', 'tva_montant', 'cout_moyen_pondere_snapshot', 'created_at',
 ])]
 class LigneVente extends Model
 {
@@ -26,6 +26,8 @@ class LigneVente extends Model
             'prix_unitaire'               => 'decimal:2',
             'remise_valeur'               => 'decimal:2',
             'total_ligne'                 => 'decimal:2',
+            'taux_tva'                    => 'decimal:2',
+            'tva_montant'                 => 'decimal:2',
             'cout_moyen_pondere_snapshot' => 'decimal:2',
             'created_at'                  => 'datetime',
         ];

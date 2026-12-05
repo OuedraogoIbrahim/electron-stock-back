@@ -38,7 +38,7 @@ class Fournisseur extends Model
     {
         return (float) $this->receptions()
             ->whereIn('statut_paiement', ['impayee', 'partielle'])
-            ->selectRaw('COALESCE(SUM(montant_total - montant_paye), 0) as dette')
+            ->selectRaw('COALESCE(SUM('.ReceptionFournisseur::SOLDE_RESTANT_SQL.'), 0) as dette')
             ->value('dette');
     }
 }

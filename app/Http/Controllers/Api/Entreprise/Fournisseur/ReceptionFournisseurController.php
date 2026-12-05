@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api\Entreprise\Fournisseur;
 use App\Http\Controllers\Controller;
 use App\Models\Produit;
 use App\Models\ReceptionFournisseur;
+use App\Models\RetourFournisseur;
 use App\Rules\ExisteDansEntreprise;
 use App\Services\ReceptionFournisseurService;
 use App\Traits\Auditable;
 use App\Traits\HandlesIdempotency;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -45,7 +47,7 @@ class ReceptionFournisseurController extends Controller
             $query->whereDate('created_at', '<=', $request->string('date_fin'));
         }
         if ($request->filled('updated_since')) {
-            $query->where('created_at', '>=', $request->string('updated_since'));
+            $query->whereRaw('COALESCE(updated_at, created_at) >= ?', [$request->string('updated_since')]);
         }
 
         // Calculer les totaux globaux (indépendamment de la pagination mais avec les filtres)
@@ -66,7 +68,7 @@ class ReceptionFournisseurController extends Controller
         $totals = [
             'total_commande' => (float) $totalsQuery->sum('montant_total'),
             'total_paye' => (float) $totalsQuery->sum('montant_paye'),
-            'total_reste' => (float) ($totalsQuery->sum('montant_total') - $totalsQuery->sum('montant_paye')),
+            'total_reste' => (float) $totalsQuery->selectRaw('COALESCE(SUM('.ReceptionFournisseur::SOLDE_RESTANT_SQL.'), 0) AS dette')->value('dette'),
         ];
         return response()->json([
             'data' => $query->paginate(20),
@@ -82,11 +84,13 @@ class ReceptionFournisseurController extends Controller
             'entrepot_id'          => ['required', 'integer', new ExisteDansEntreprise('entrepots')],
             'reference_facture'    => 'nullable|string|max:150',
             'remise'              => 'nullable|numeric|min:0',
+            'tva_montant'         => 'nullable|numeric|min:0',
             'lignes'               => 'required|array|min:1',
             'lignes.*.produit_id'  => ['required', 'integer', new ExisteDansEntreprise('produits')],
             'lignes.*.variante_id' => ['nullable', 'integer', new ExisteDansEntreprise('variantes_produits')],
             'lignes.*.quantite'    => 'required|integer|min:1',
             'lignes.*.prix_achat_unitaire' => 'required|numeric|min:0',
+            'lignes.*.taux_tva'    => 'nullable|numeric|min:0|max:100',
         ]);
 
         // Vérifier que les produits avec variantes ont bien une variante_id
@@ -131,16 +135,20 @@ class ReceptionFournisseurController extends Controller
     private function resumeReception(ReceptionFournisseur $reception): array
     {
         return [
-            'id'              => $reception->id,
+            'id'                => $reception->id,
             'reference_facture' => $reception->reference_facture,
-            'montant_total'   => $reception->montant_total,
-            'statut_paiement' => $reception->statut_paiement,
-            'montant_paye'    => $reception->montant_paye,
+            'total_ht'          => $reception->total_ht,
+            'tva_montant'       => $reception->tva_montant,
+            'taux_tva_appliques' => $reception->taux_tva_appliques,
+            'montant_total'     => $reception->montant_total,
+            'statut_paiement'   => $reception->statut_paiement,
+            'montant_paye'      => $reception->montant_paye,
         ];
     }
 
     public function sync(Request $request): JsonResponse
     {
+        $donnees = $request->validate(['updated_since' => 'sometimes|date']);
         // Endpoint pour la synchronisation (sans pagination)
         $query = ReceptionFournisseur::where('entreprise_id', $request->user()->entreprise_id)
             ->with([
@@ -150,8 +158,9 @@ class ReceptionFournisseurController extends Controller
             ])
             ->orderByDesc('created_at');
 
-        if ($request->filled('updated_since')) {
-            $query->where('created_at', '>=', $request->string('updated_since'));
+        if (isset($donnees['updated_since'])) {
+            $depuis = CarbonImmutable::parse($donnees['updated_since'])->setTimezone(config('app.timezone'))->toDateTimeString();
+            $query->whereRaw('COALESCE(updated_at, created_at) >= ?', [$depuis]);
         }
 
         return response()->json([
@@ -165,11 +174,21 @@ class ReceptionFournisseurController extends Controller
             ->with([
                 'mouvements.produit:id,nom,code_barre',
                 'mouvements.variante:id,nom',
+                'retours' => fn ($query) => $query->orderByDesc('date_avoir')->orderByDesc('id'),
+                'retours.lignes:id,retour_fournisseur_id,ligne_reception_fournisseur_id,quantite',
+                'retours.utilisations' => fn ($query) => $query->orderByDesc('date_operation')->orderByDesc('id'),
+                'retours.utilisations.reception:id,reference_facture,montant_total,montant_paye,montant_avoirs_imputes',
+                'retours.utilisations.compte:id,libelle',
+                'imputationsAvoirs' => fn ($query) => $query->addSelect([
+                    'numero_avoir' => RetourFournisseur::select('numero')->whereColumn('retours_fournisseur.id', 'utilisations_avoir_fournisseur.retour_fournisseur_id'),
+                ])->orderByDesc('date_operation')->orderByDesc('id'),
                 'paiements',
                 'fournisseur:id,nom,telephone,email',
                 'entrepot:id,nom',
                 'user:id,nom,prenom',
             ])
+            ->with(['lignes' => fn ($query) => $query->with(['produit:id,nom', 'variante:id,nom'])
+                ->withSum('lignesRetour as quantite_retournee', 'quantite')->orderBy('id')])
             ->findOrFail($id);
 
         return response()->json(['data' => $reception]);
@@ -178,23 +197,15 @@ class ReceptionFournisseurController extends Controller
     public function ajouterPaiement(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([
-            'montant'       => 'required|numeric|min:0.01',
-            'mode_paiement' => 'required|in:especes,mobile_money,carte,virement',
-            'date_paiement' => 'required|date|before_or_equal:today',
-            'reference'     => 'nullable|string|max:150',
+            'montant'              => 'required|numeric|decimal:0,2|min:0.01',
+            'mode_paiement'        => 'required|in:especes,mobile_money,carte,virement',
+            'compte_tresorerie_id' => ['nullable', 'integer', new ExisteDansEntreprise('comptes_tresorerie')],
+            'date_paiement'        => 'required|date|before_or_equal:today',
+            'reference'            => 'nullable|string|max:150',
         ]);
 
         $reception = ReceptionFournisseur::where('entreprise_id', $request->user()->entreprise_id)
             ->findOrFail($id);
-
-        // Vérifier que le montant ne dépasse pas le solde restant
-        $soldeRestant = $reception->montant_total - $reception->montant_paye;
-        if ($validated['montant'] > $soldeRestant) {
-            return response()->json([
-                'message' => 'Le montant du paiement dépasse le solde restant dû.',
-                'errors' => ['montant' => 'Montant maximum : ' . $soldeRestant],
-            ], 422);
-        }
 
         $paiement = $this->receptionService->enregistrerPaiement($reception, array_merge($validated, [
             'user_id' => $request->user()->id,

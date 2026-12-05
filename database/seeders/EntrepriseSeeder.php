@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Models\CategorieDepense;
+use App\Models\CompteTresorerie;
 use App\Models\Entreprise;
 use App\Models\Configuration;
 use App\Models\Entrepot;
@@ -14,10 +16,13 @@ class EntrepriseSeeder extends Seeder
         $entreprise = Entreprise::updateOrCreate(
             ['email' => 'contact@entreprisetest.com'],
             [
-                'nom' => 'Entreprise Test',
-                'adresse' => 'Ouagadougou, Burkina Faso',
-                'telephone' => '+22670000000',
-                'actif' => true,
+                'nom'           => 'Entreprise Test',
+                'adresse'       => 'Ouagadougou, Burkina Faso',
+                'telephone'     => '+22670000000',
+                'ifu'           => '00099988A',
+                'rccm'          => 'BF-OUA-2026-B-0001',
+                'regime_fiscal' => 'CME',
+                'actif'         => true,
             ]
         );
 
@@ -41,5 +46,8 @@ class EntrepriseSeeder extends Seeder
                 'actif' => true,
             ]
         );
+
+        CategorieDepense::creerCategoriesParDefaut($entreprise->id);
+        CompteTresorerie::creerComptesParDefaut($entreprise->id);
     }
 }

@@ -141,10 +141,12 @@ class VenteController extends Controller
             'lignes.*.prix_unitaire'=> 'required|numeric|min:0',
             'lignes.*.remise_type'  => 'nullable|in:montant,pourcentage',
             'lignes.*.remise_valeur'=> 'nullable|numeric|min:0',
+            'lignes.*.taux_tva'     => 'nullable|numeric|min:0|max:100',
             'lignes.*.lot_id'      => ['nullable', 'integer', new ExisteDansEntreprise('stock_lots')],
             'paiements'             => 'nullable|array',
             'paiements.*.mode_paiement' => 'required_with:paiements|in:especes,mobile_money,carte,virement,credit',
             'paiements.*.montant'   => 'required_with:paiements|numeric|min:0',
+            'paiements.*.compte_tresorerie_id' => ['nullable', 'integer', new ExisteDansEntreprise('comptes_tresorerie')],
             'paiements.*.recu_de'   => 'nullable|numeric|min:0',
             'paiements.*.rendu'     => 'nullable|numeric|min:0',
         ]);
@@ -183,6 +185,11 @@ class VenteController extends Controller
         return [
             'id'               => $vente->id,
             'numero'           => $vente->numero,
+            'total_ht'         => $vente->total_ht,
+            'tva_montant'      => $vente->tva_montant,
+            'lignes_tva'       => (float) $vente->tva_montant > 0
+                ? $vente->lignes->sortBy('id')->map->only(['taux_tva', 'tva_montant'])->values()
+                : [],
             'total'            => $vente->total,
             'statut_paiement'  => $vente->statut_paiement,
             'montant_paye'     => $vente->montant_paye,
@@ -210,10 +217,11 @@ class VenteController extends Controller
     public function ajouterPaiement(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([
-            'mode_paiement' => 'required|in:especes,mobile_money,carte,virement,credit',
-            'montant'       => 'required|numeric|min:0.01',
-            'recu_de'       => 'nullable|numeric|min:0',
-            'rendu'         => 'nullable|numeric|min:0',
+            'mode_paiement'        => 'required|in:especes,mobile_money,carte,virement,credit',
+            'montant'              => 'required|numeric|min:0.01',
+            'compte_tresorerie_id' => ['nullable', 'integer', new ExisteDansEntreprise('comptes_tresorerie')],
+            'recu_de'              => 'nullable|numeric|min:0',
+            'rendu'                => 'nullable|numeric|min:0',
         ]);
 
         $vente = Vente::where('entreprise_id', $request->user()->entreprise_id)

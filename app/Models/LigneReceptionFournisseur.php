@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Ligne de réception fournisseur (B7).
@@ -48,5 +49,10 @@ class LigneReceptionFournisseur extends Model
     public function variante(): BelongsTo
     {
         return $this->belongsTo(VarianteProduit::class, 'variante_id');
+    }
+
+    public function lignesRetour(): HasMany
+    {
+        return $this->hasMany(LigneRetourFournisseur::class, 'ligne_reception_fournisseur_id');
     }
 }

@@ -38,6 +38,12 @@ return [
             'report' => false,
         ],
 
+        'justificatifs' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/justificatifs'),
+            'throw' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
