@@ -58,10 +58,11 @@ class AiChatController extends Controller
             }
             unset($msg);
 
-            $reply = $this->aiChatService->chat($messages, $entrepriseId);
+            $result = $this->aiChatService->chat($messages, $entrepriseId, $user);
 
             return response()->json([
-                'reply' => $reply,
+                'reply' => $result['reply'],
+                'actions' => $result['actions'],
             ]);
         } catch (\Throwable $e) {
             Log::error('[AiChatController] ' . $e->getMessage(), [

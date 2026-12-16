@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
  *   ->middleware('permission:code.action')
  *   ->middleware('permission:code.action|code.autre')  // OU logique
  *
- * L'administrateur (slug = 'admin' ou est_systeme = true) bypass toutes les vérifications.
+ * Seul l'administrateur (slug = 'admin') bypass toutes les vérifications.
  */
 class CheckPermission
 {
@@ -30,8 +30,9 @@ class CheckPermission
         // Charger le rôle si pas encore chargé
         $user->loadMissing('role');
 
-        // L'administrateur système bypass toutes les permissions
-        if ($user->role && ($user->role->slug === 'admin' || $user->role->est_systeme)) {
+        // Seul l'administrateur de l'entreprise bypass les permissions. Les
+        // autres rôles système restent soumis à leurs droits explicites.
+        if ($user->estAdministrateur()) {
             return $next($request);
         }
 

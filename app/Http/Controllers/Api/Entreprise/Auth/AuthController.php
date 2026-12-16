@@ -8,6 +8,7 @@ use App\Models\CompteTresorerie;
 use App\Models\Configuration;
 use App\Models\Entreprise;
 use App\Models\Entrepot;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Traits\Auditable;
@@ -229,6 +230,7 @@ class AuthController extends Controller
                 'description'   => 'Accès complet à l\'espace entreprise.',
                 'est_systeme'   => true,
             ]);
+            $roleAdmin->permissions()->sync(Permission::pluck('id'));
 
             // 4. Créer le compte administrateur
             $admin = User::create([

@@ -386,6 +386,16 @@ class SyncController extends Controller
         $comptesTresorerie = DB::table('comptes_tresorerie')->where('entreprise_id', $entrepriseId)->get();
         $mouvementsTresorerie = DB::table('mouvements_tresorerie')->where('entreprise_id', $entrepriseId)->get();
         $declarationsTva = DB::table('declarations_tva')->where('entreprise_id', $entrepriseId)->get();
+        $immobilisations = DB::table('immobilisations')
+            ->where('entreprise_id', $entrepriseId)
+            ->get()
+            ->map(function ($immobilisation) {
+                $immobilisation->amortissements_exists = DB::table('amortissements')
+                    ->where('immobilisation_id', $immobilisation->id)
+                    ->exists();
+
+                return $immobilisation;
+            });
 
         return response()->json([
             'meta' => [
@@ -429,6 +439,7 @@ class SyncController extends Controller
                 'comptes_tresorerie' => $comptesTresorerie,
                 'mouvements_tresorerie' => $mouvementsTresorerie,
                 'declarations_tva' => $declarationsTva,
+                'immobilisations' => $immobilisations,
             ],
         ]);
     }

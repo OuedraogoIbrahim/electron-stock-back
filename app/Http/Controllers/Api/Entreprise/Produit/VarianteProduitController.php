@@ -13,6 +13,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class VarianteProduitController extends Controller
 {
@@ -90,6 +91,18 @@ class VarianteProduitController extends Controller
             'actif'      => 'sometimes|boolean',
         ]);
 
+        $validated['nom'] = trim($validated['nom']);
+        $idLocal = $validated['id_local'] ?? null;
+        $rejeuIdempotent = $idLocal !== null && $produit->variantes()
+            ->where('id_local', $idLocal)
+            ->exists();
+
+        if (! $rejeuIdempotent && $this->nomVarianteExiste($produit, $validated['nom'])) {
+            throw ValidationException::withMessages([
+                'nom' => 'Une variante portant ce nom existe déjà pour ce produit.',
+            ]);
+        }
+
         $validated['produit_id'] = $produit->id;
 
         [$variante, $rejeu] = $this->creerIdempotent(
@@ -161,6 +174,15 @@ class VarianteProduitController extends Controller
             'actif'      => 'sometimes|boolean',
         ]);
 
+        if (array_key_exists('nom', $validated)) {
+            $validated['nom'] = trim($validated['nom']);
+            if ($this->nomVarianteExiste($produit, $validated['nom'], $variante->id)) {
+                throw ValidationException::withMessages([
+                    'nom' => 'Une variante portant ce nom existe déjà pour ce produit.',
+                ]);
+            }
+        }
+
         $avant = $variante->toArray();
         $variante->update($validated);
 
@@ -188,5 +210,20 @@ class VarianteProduitController extends Controller
         static::logSuccess('delete', 'VarianteProduit', $variante->id, $avant, $variante->fresh()->toArray());
 
         return response()->json(['message' => 'Variante désactivée.']);
+    }
+
+    private function nomVarianteExiste(
+        Produit $produit,
+        string $nom,
+        ?int $ignorerId = null,
+    ): bool {
+        $nomNormalise = mb_strtolower(trim($nom));
+
+        return $produit->variantes()
+            ->when($ignorerId !== null, fn ($query) => $query->where('id', '!=', $ignorerId))
+            ->get(['id', 'nom'])
+            ->contains(
+                fn (VarianteProduit $variante) => mb_strtolower(trim((string) $variante->nom)) === $nomNormalise,
+            );
     }
 }

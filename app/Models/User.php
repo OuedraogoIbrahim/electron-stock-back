@@ -61,12 +61,22 @@ class User extends Authenticatable
     }
 
     /**
+     * Indique si l'utilisateur possède le rôle administrateur de l'entreprise.
+     */
+    public function estAdministrateur(): bool
+    {
+        $this->loadMissing('role');
+
+        return $this->role?->slug === 'admin';
+    }
+
+    /**
      * Vérifie si l'utilisateur possède une permission donnée (via son rôle).
      */
     public function hasPermission(string $code): bool
     {
-        return $this->role
-            ->permissions()
+        return (bool) $this->role
+            ?->permissions()
             ->where('code', $code)
             ->exists();
     }

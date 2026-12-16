@@ -11,6 +11,7 @@ use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class EntrepotController extends Controller
 {
@@ -46,6 +47,18 @@ class EntrepotController extends Controller
         ]);
 
         $entrepriseId = $request->user()->entreprise_id;
+        $validated['nom'] = trim($validated['nom']);
+        $idLocal = $validated['id_local'] ?? null;
+        $rejeuIdempotent = $idLocal !== null && Entrepot::where('entreprise_id', $entrepriseId)
+            ->where('id_local', $idLocal)
+            ->exists();
+
+        if (! $rejeuIdempotent && $this->nomEntrepotExiste($entrepriseId, $validated['nom'])) {
+            throw ValidationException::withMessages([
+                'nom' => 'Un entrepôt portant ce nom existe déjà.',
+            ]);
+        }
+
         $validated['entreprise_id'] = $entrepriseId;
         $validated['est_principal'] = false; // le principal est créé à l'inscription uniquement
 
@@ -126,6 +139,19 @@ class EntrepotController extends Controller
             'actif'   => 'sometimes|boolean',
         ]);
 
+        if (array_key_exists('nom', $validated)) {
+            $validated['nom'] = trim($validated['nom']);
+            if ($this->nomEntrepotExiste(
+                $request->user()->entreprise_id,
+                $validated['nom'],
+                $entrepot->id,
+            )) {
+                throw ValidationException::withMessages([
+                    'nom' => 'Un entrepôt portant ce nom existe déjà.',
+                ]);
+            }
+        }
+
         $avant = $entrepot->toArray();
         $entrepot->update($validated);
 
@@ -173,5 +199,20 @@ class EntrepotController extends Controller
         static::logSuccess('delete', 'Entrepot', $entrepot->id, $avant, $entrepot->fresh()->toArray());
 
         return response()->json(['message' => 'Entrepôt désactivé.']);
+    }
+
+    private function nomEntrepotExiste(
+        int $entrepriseId,
+        string $nom,
+        ?int $ignorerId = null,
+    ): bool {
+        $nomNormalise = mb_strtolower(trim($nom));
+
+        return Entrepot::where('entreprise_id', $entrepriseId)
+            ->when($ignorerId !== null, fn ($query) => $query->where('id', '!=', $ignorerId))
+            ->get(['id', 'nom'])
+            ->contains(
+                fn (Entrepot $entrepot) => mb_strtolower(trim((string) $entrepot->nom)) === $nomNormalise,
+            );
     }
 }

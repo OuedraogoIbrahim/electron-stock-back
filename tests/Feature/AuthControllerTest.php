@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Configuration;
 use App\Models\Entreprise;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -95,5 +96,33 @@ class AuthControllerTest extends TestCase
 
         $response->assertStatus(200);
         $this->assertCount(0, $this->user->fresh()->tokens);
+    }
+
+    public function test_register_grants_finance_access_to_the_company_admin(): void
+    {
+        Permission::create([
+            'code' => 'exercice.view',
+            'nom' => 'Consulter les exercices comptables',
+            'module' => 'finance',
+        ]);
+
+        $response = $this->postJson('/api/v5/entreprise/register', [
+            'entreprise_nom' => 'Nouvelle Entreprise',
+            'nom' => 'Admin',
+            'prenom' => 'Nouveau',
+            'email' => 'admin@nouvelle-entreprise.test',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.user.role.slug', 'admin')
+            ->assertJsonFragment(['code' => 'exercice.view']);
+
+        $token = $response->json('data.token');
+
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/v5/entreprise/exercices-comptables')
+            ->assertStatus(200);
     }
 }

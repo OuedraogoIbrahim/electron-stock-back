@@ -263,9 +263,17 @@ class FactureController extends Controller
         $validated = $request->validate([
             'mode_paiement' => 'required|string',
             'montant' => 'required|numeric',
+            'compte_tresorerie_id' => [
+                'nullable',
+                'integer',
+                new ExisteDansEntreprise('comptes_tresorerie'),
+            ],
             'reference' => 'nullable|string',
             'notes' => 'nullable|string',
         ]);
+
+        $compteTresorerieId = $validated['compte_tresorerie_id'] ?? null;
+        unset($validated['compte_tresorerie_id']);
 
         $validated['facture_id'] = $id;
         $validated['entreprise_id'] = $request->user()->entreprise_id;
@@ -273,7 +281,7 @@ class FactureController extends Controller
 
         $paiement = \App\Models\PaiementFacture::create($validated);
 
-        app(\App\Services\TresorerieService::class)->enregistrerPourPaiementFacture($facture, $paiement);
+        app(\App\Services\TresorerieService::class)->enregistrerPourPaiementFacture($facture, $paiement, $compteTresorerieId);
 
         return response()->json(['data' => $paiement], 201);
     }
