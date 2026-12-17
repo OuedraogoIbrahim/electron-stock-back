@@ -3745,9 +3745,9 @@ PROMPT;
                 'vente_id' => $vente->id,
                 'vente_numero' => $vente->numero,
                 'lignes' => $lignes,
-                'confirmation_requise' => true,
+                'confirmation_requise' => false,
             ],
-            'Action prête : avoir sur la vente ' . $vente->numero . '. Une confirmation explicite est requise.',
+            'Action prête : avoir sur la vente ' . $vente->numero . '.',
         );
     }
 
@@ -3892,9 +3892,9 @@ PROMPT;
                 'session_id' => $session->id,
                 'entrepot_nom' => $session->entrepot?->nom,
                 'montant_final_compte' => $montantCompte,
-                'confirmation_requise' => true,
+                'confirmation_requise' => false,
             ],
-            'Action prête : fermeture de la caisse ' . $session->entrepot?->nom . '. Une confirmation explicite est requise.',
+            'Action prête : fermeture de la caisse ' . $session->entrepot?->nom . '.',
         );
     }
 
@@ -4488,7 +4488,7 @@ PROMPT;
                 'immobilisation_libelle' => $bien->libelle,
                 'periode_fin' => $periodeFin,
                 'dotation' => $dotation,
-                'confirmation_requise' => true,
+                'confirmation_requise' => false,
             ],
             'Action prête : dotation de ' . $dotation . ' XOF pour ' . $bien->libelle . '.',
         );

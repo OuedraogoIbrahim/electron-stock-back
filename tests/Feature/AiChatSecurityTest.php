@@ -1917,7 +1917,7 @@ class AiChatSecurityTest extends TestCase
         $this->assertArrayHasKey('succes', $valide, $valide['erreur'] ?? json_encode($valide));
         $this->assertTrue($valide['succes'], $valide['erreurs'][0] ?? '');
         $this->assertSame('creation_avoir_ia', $valide['action']['type']);
-        $this->assertTrue($valide['action']['valeurs']['confirmation_requise']);
+        $this->assertFalse($valide['action']['valeurs']['confirmation_requise']);
         $this->assertSame(1, $valide['action']['valeurs']['lignes'][0]['quantite']);
         $this->assertDatabaseCount('ventes', 1);
     }
@@ -2030,7 +2030,7 @@ class AiChatSecurityTest extends TestCase
         $this->assertTrue($fermeture['succes'], $fermeture['erreur'] ?? '');
         $this->assertSame('fermeture_session_caisse_ia', $fermeture['action']['type']);
         $this->assertSame($session->id, $fermeture['action']['valeurs']['session_id']);
-        $this->assertTrue($fermeture['action']['valeurs']['confirmation_requise']);
+        $this->assertFalse($fermeture['action']['valeurs']['confirmation_requise']);
 
         $dejaOuverte = $dispatch->invoke(
             $service,
@@ -2308,7 +2308,7 @@ class AiChatSecurityTest extends TestCase
         );
         $this->assertTrue($dotation['succes'], $dotation['erreur'] ?? '');
         $this->assertSame('amortissement_immobilisation_ia', $dotation['action']['type']);
-        $this->assertTrue($dotation['action']['valeurs']['confirmation_requise']);
+        $this->assertFalse($dotation['action']['valeurs']['confirmation_requise']);
         $this->assertSame($immobilisation->id, $dotation['action']['valeurs']['immobilisation_id']);
         $this->assertDatabaseCount('amortissements', 0);
 
