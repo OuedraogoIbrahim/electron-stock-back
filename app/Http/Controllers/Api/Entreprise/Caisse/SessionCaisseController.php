@@ -11,6 +11,7 @@ use App\Traits\Auditable;
 use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SessionCaisseController extends Controller
@@ -34,7 +35,10 @@ class SessionCaisseController extends Controller
             $query->where('updated_at', '>=', $request->string('updated_since'));
         }
 
-        return response()->json(['data' => $query->paginate(20)]);
+        $sessions = $query->paginate(20);
+        $sessions->getCollection()->transform(fn (SessionCaisse $session) => $this->presenter($session));
+
+        return response()->json(['data' => $sessions]);
     }
 
     public function active(Request $request): JsonResponse
@@ -47,7 +51,7 @@ class SessionCaisseController extends Controller
             ->with(['entrepot:id,nom', 'user:id,nom,prenom'])
             ->first();
 
-        return response()->json(['data' => $session]);
+        return response()->json(['data' => $session ? $this->presenter($session) : null]);
     }
 
     public function store(Request $request): JsonResponse
@@ -67,7 +71,7 @@ class SessionCaisseController extends Controller
             return response()->json([
                 'message'    => 'Session déjà ouverte (rejeu de synchronisation).',
                 'idempotent' => true,
-                'data'       => $existante,
+                'data'       => $this->presenter($existante),
             ]);
         }
 
@@ -96,7 +100,7 @@ class SessionCaisseController extends Controller
 
         return response()->json([
             'message' => 'Session de caisse ouverte.',
-            'data'    => $session->load(['entrepot:id,nom', 'user:id,nom,prenom']),
+            'data'    => $this->presenter($session->load(['entrepot:id,nom', 'user:id,nom,prenom'])),
         ], 201);
     }
 
@@ -106,41 +110,123 @@ class SessionCaisseController extends Controller
             'montant_final_compte' => 'required|numeric|min:0',
         ]);
 
-        $session = SessionCaisse::where('entreprise_id', $request->user()->entreprise_id)
-            ->findOrFail($id);
+        $resultat = DB::transaction(function () use ($request, $id, $validated) {
+            $session = SessionCaisse::where('entreprise_id', $request->user()->entreprise_id)
+                ->lockForUpdate()
+                ->findOrFail($id);
 
-        if ($session->statut !== 'ouverte') {
-            throw ValidationException::withMessages([
-                'statut' => ['Cette session est déjà fermée.'],
+            if ($session->statut !== 'ouverte') {
+                throw ValidationException::withMessages([
+                    'statut' => ['Cette session est déjà fermée.'],
+                ]);
+            }
+
+            $ventilation = $this->ventilation($session);
+            $montantTheorique = round((float) $session->montant_initial + $ventilation['especes'], 2);
+            $montantCompte = round((float) $validated['montant_final_compte'], 2);
+            $ecart = round($montantCompte - $montantTheorique, 2);
+
+            $avant = $session->toArray();
+            $session->update([
+                'statut'                  => 'fermee',
+                'montant_especes'         => $ventilation['especes'],
+                'montant_mobile_money'    => $ventilation['mobile_money'],
+                'montant_carte'           => $ventilation['carte'],
+                'montant_virement'        => $ventilation['virement'],
+                'montant_credit'          => $ventilation['credit'],
+                'montant_final_theorique' => $montantTheorique,
+                'montant_final_compte'    => $montantCompte,
+                'ecart'                   => $ecart,
+                'date_fermeture'          => now(),
             ]);
-        }
 
-        $especesEncaissees = (float) PaiementVente::whereIn('vente_id', function ($q) use ($session) {
-            $q->select('id')
-                ->from('ventes')
-                ->where('session_caisse_id', $session->id);
-        })
-            ->where('mode_paiement', 'especes')
-            ->sum('montant');
+            return [
+                'session' => $session->fresh(['entrepot:id,nom', 'user:id,nom,prenom']),
+                'avant'   => $avant,
+            ];
+        });
 
-        $montantTheorique = (float) $session->montant_initial + $especesEncaissees;
-        $montantCompte = (float) $validated['montant_final_compte'];
-        $ecart = $montantCompte - $montantTheorique;
-
-        $avant = $session->toArray();
-        $session->update([
-            'statut'                  => 'fermee',
-            'montant_final_theorique' => $montantTheorique,
-            'montant_final_compte'    => $montantCompte,
-            'ecart'                   => $ecart,
-            'date_fermeture'          => now(),
-        ]);
-
-        static::logSuccess('update', 'SessionCaisse', $session->id, $avant, $session->fresh()->toArray());
+        $session = $resultat['session'];
+        static::logSuccess('update', 'SessionCaisse', $session->id, $resultat['avant'], $session->toArray());
 
         return response()->json([
             'message' => 'Session de caisse fermée.',
-            'data'    => $session->fresh(['entrepot:id,nom', 'user:id,nom,prenom']),
+            'data'    => $this->presenter($session),
         ]);
+    }
+
+    /**
+     * Somme des paiements par mode pour les ventes valides rattachées à la session.
+     *
+     * @return array{especes: float, mobile_money: float, carte: float, virement: float, credit: float}
+     */
+    private function ventilation(SessionCaisse $session): array
+    {
+        $totaux = PaiementVente::query()
+            ->join('ventes', 'ventes.id', '=', 'paiements_vente.vente_id')
+            ->where('ventes.entreprise_id', $session->entreprise_id)
+            ->where('ventes.session_caisse_id', $session->id)
+            ->where('ventes.type', 'vente')
+            ->where('ventes.statut', '!=', 'annulee')
+            ->selectRaw('paiements_vente.mode_paiement as mode, COALESCE(SUM(paiements_vente.montant), 0) as total')
+            ->groupBy('paiements_vente.mode_paiement')
+            ->pluck('total', 'mode');
+
+        $ventilation = [
+            'especes'      => 0.0,
+            'mobile_money' => 0.0,
+            'carte'        => 0.0,
+            'virement'     => 0.0,
+            'credit'       => 0.0,
+        ];
+
+        foreach (array_keys($ventilation) as $mode) {
+            $ventilation[$mode] = round((float) ($totaux[$mode] ?? 0), 2);
+        }
+
+        return $ventilation;
+    }
+
+    /**
+     * Une session fermée conserve la ventilation figée à sa clôture. Les sessions
+     * ouvertes et les anciennes sessions sans snapshot sont calculées en direct.
+     *
+     * @return array{especes: float, mobile_money: float, carte: float, virement: float, credit: float}
+     */
+    private function ventilationSnapshot(SessionCaisse $session): array
+    {
+        $snapshot = [
+            'especes'      => $session->montant_especes,
+            'mobile_money' => $session->montant_mobile_money,
+            'carte'        => $session->montant_carte,
+            'virement'     => $session->montant_virement,
+            'credit'       => $session->montant_credit,
+        ];
+
+        foreach ($snapshot as $valeur) {
+            if ($valeur === null) {
+                return $this->ventilation($session);
+            }
+        }
+
+        return array_map(fn ($valeur) => round((float) $valeur, 2), $snapshot);
+    }
+
+    /** @return array<string, mixed> */
+    private function presenter(SessionCaisse $session): array
+    {
+        $ventilation = $this->ventilationSnapshot($session);
+        $data = $session->toArray();
+        $data['montant_especes']      = $ventilation['especes'];
+        $data['montant_mobile_money'] = $ventilation['mobile_money'];
+        $data['montant_carte']        = $ventilation['carte'];
+        $data['montant_virement']     = $ventilation['virement'];
+        $data['montant_credit']       = $ventilation['credit'];
+        $data['total_encaisse']       = round(
+            $ventilation['especes'] + $ventilation['mobile_money'] + $ventilation['carte'] + $ventilation['virement'],
+            2
+        );
+
+        return $data;
     }
 }

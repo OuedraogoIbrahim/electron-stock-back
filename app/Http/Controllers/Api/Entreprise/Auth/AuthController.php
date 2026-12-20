@@ -11,6 +11,7 @@ use App\Models\Entrepot;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\LicenceService;
 use App\Traits\Auditable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -255,6 +256,9 @@ class AuthController extends Controller
             // 6. Créer les catégories de dépenses SYSCOHADA et comptes de trésorerie par défaut
             CategorieDepense::creerCategoriesParDefaut($entreprise->id);
             CompteTresorerie::creerComptesParDefaut($entreprise->id);
+
+            // 7. Licence d'essai automatique
+            app(LicenceService::class)->creerEssai($entreprise);
 
             return [$entreprise, $admin];
         });

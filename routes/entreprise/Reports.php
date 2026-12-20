@@ -3,7 +3,7 @@
 use App\Http\Controllers\Api\Entreprise\Reports\ReportsController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth:sanctum', 'permission:report.view'])->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active', 'permission:report.view'])->group(function () {
     Route::get('/entreprise/reports/ventes-journalieres', [ReportsController::class, 'ventesJournalieres']);
     Route::get('/entreprise/reports/ventes-periodiques', [ReportsController::class, 'ventesPeriodiques']);
     Route::get('/entreprise/reports/par-vendeur', [ReportsController::class, 'parVendeur']);

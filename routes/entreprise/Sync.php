@@ -3,7 +3,7 @@
 use App\Http\Controllers\Api\Entreprise\Sync\SyncController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active'])->group(function () {
     Route::get('/entreprise/sync-status', [SyncController::class, 'status']);
     Route::get('/entreprise/export-complet', [SyncController::class, 'exportComplet']);
     Route::post('/entreprise/sync/fournisseurs', [SyncController::class, 'syncFournisseurs']);

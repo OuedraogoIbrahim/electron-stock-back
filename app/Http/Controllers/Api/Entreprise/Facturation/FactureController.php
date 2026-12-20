@@ -279,9 +279,42 @@ class FactureController extends Controller
         $validated['entreprise_id'] = $request->user()->entreprise_id;
         $validated['user_id'] = $request->user()->id;
 
-        $paiement = \App\Models\PaiementFacture::create($validated);
+        $paiement = DB::transaction(function () use ($facture, $validated, $compteTresorerieId) {
+            $factureVerrouillee = Facture::whereKey($facture->id)->lockForUpdate()->firstOrFail();
 
-        app(\App\Services\TresorerieService::class)->enregistrerPourPaiementFacture($facture, $paiement, $compteTresorerieId);
+            $ventePaye = (float) ($factureVerrouillee->vente?->montant_paye ?? 0);
+            $paiementsAvant = (float) $factureVerrouillee->paiements()->sum('montant');
+            $dejaPaye = max(
+                (float) $factureVerrouillee->montant_paye,
+                round($ventePaye + $paiementsAvant, 2),
+            );
+
+            $paiement = \App\Models\PaiementFacture::create($validated);
+
+            $nouveauMontantPaye = min(
+                round((float) $factureVerrouillee->total_ttc, 2),
+                round($dejaPaye + (float) $paiement->montant, 2),
+            );
+
+            $statutPaiement = match (true) {
+                $nouveauMontantPaye >= round((float) $factureVerrouillee->total_ttc, 2) => 'payee',
+                $nouveauMontantPaye > 0 => 'partielle',
+                default => 'impayee',
+            };
+
+            $factureVerrouillee->update([
+                'montant_paye' => $nouveauMontantPaye,
+                'statut_paiement' => $statutPaiement,
+            ]);
+
+            app(\App\Services\TresorerieService::class)->enregistrerPourPaiementFacture(
+                $factureVerrouillee,
+                $paiement,
+                $compteTresorerieId,
+            );
+
+            return $paiement;
+        });
 
         return response()->json(['data' => $paiement], 201);
     }

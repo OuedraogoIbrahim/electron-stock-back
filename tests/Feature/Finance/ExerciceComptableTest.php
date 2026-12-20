@@ -48,6 +48,7 @@ class ExerciceComptableTest extends TestCase
     private function connecter(string $email, string $role = 'comptable'): User
     {
         $entreprise = Entreprise::create(['nom' => 'Boutique '.$email, 'regime_fiscal' => 'RSI']);
+        $this->activerLicence($entreprise->id);
         $user = User::create([
             'entreprise_id' => $entreprise->id,
             'role_id' => Role::whereNull('entreprise_id')->where('slug', $role)->firstOrFail()->id,

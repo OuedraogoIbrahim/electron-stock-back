@@ -76,6 +76,19 @@ class AuthControllerTest extends TestCase
         $response->assertStatus(403);
     }
 
+    public function test_login_with_unknown_identifiant_returns_401_without_audit_error(): void
+    {
+        $response = $this->postJson('/api/v5/entreprise/login', [
+            'identifiant' => 'superadmin@odisha.local',
+            'password' => 'secret123',
+        ]);
+
+        $response->assertStatus(401)
+            ->assertJsonPath('message', 'Identifiants incorrects.');
+
+        $this->assertDatabaseCount('journal_activites', 0);
+    }
+
     public function test_me_returns_authenticated_user_profile(): void
     {
         $token = $this->user->createToken('test-token')->plainTextToken;

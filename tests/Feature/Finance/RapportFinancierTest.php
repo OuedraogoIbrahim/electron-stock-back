@@ -45,6 +45,7 @@ class RapportFinancierTest extends TestCase
             'regime_fiscal' => 'RSI',
             'actif'         => true,
         ]);
+        $this->activerLicence($this->entreprise->id);
 
         Configuration::create([
             'entreprise_id'                => $this->entreprise->id,

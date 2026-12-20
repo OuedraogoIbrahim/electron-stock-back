@@ -3,7 +3,7 @@
 use App\Http\Controllers\Api\Entreprise\Utilisateur\UtilisateurController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active'])->group(function () {
     // Lecture : permission user.view
     Route::get('/entreprise/utilisateurs',       [UtilisateurController::class, 'index'])->middleware('permission:user.view');
     Route::get('/entreprise/utilisateurs/{id}',  [UtilisateurController::class, 'show'])->middleware('permission:user.view');

@@ -10,7 +10,7 @@ use App\Http\Controllers\Api\Entreprise\Finance\ImmobilisationController;
 use App\Http\Controllers\Api\Entreprise\Finance\MouvementTresorerieController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->prefix('entreprise')->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active'])->prefix('entreprise')->group(function () {
     Route::prefix('exercices-comptables')->controller(ExerciceComptableController::class)
         ->middleware('can:exercice.view')->group(function () {
             Route::get('/', 'index');
@@ -44,7 +44,7 @@ Route::middleware('auth:sanctum')->prefix('entreprise')->group(function () {
         });
     });
 
-    // Catégories de dépenses SYSCOHADA
+    // CatÃƒÂ©gories de dÃƒÂ©penses SYSCOHADA
     Route::get('/categories-depense', [CategorieDepenseController::class, 'index'])
         ->middleware('permission:depense.view');
     Route::post('/categories-depense', [CategorieDepenseController::class, 'store'])
@@ -56,7 +56,7 @@ Route::middleware('auth:sanctum')->prefix('entreprise')->group(function () {
     Route::delete('/categories-depense/{id}', [CategorieDepenseController::class, 'destroy'])
         ->middleware('permission:depense.manage');
 
-    // Dépenses / charges d'exploitation
+    // DÃƒÂ©penses / charges d'exploitation
     Route::get('/depenses/sync', [DepenseController::class, 'sync'])
         ->middleware('permission:depense.view');
     Route::get('/depenses/justificatifs/sync', [DocumentJustificatifController::class, 'sync'])
@@ -79,7 +79,7 @@ Route::middleware('auth:sanctum')->prefix('entreprise')->group(function () {
             Route::delete('/{documentId}', 'destroy')->whereNumber('documentId')->middleware('permission:depense.manage');
         });
 
-    // Comptes de trésorerie (Caisse, Banque, Mobile Money)
+    // Comptes de trÃƒÂ©sorerie (Caisse, Banque, Mobile Money)
     Route::get('/comptes-tresorerie/sync', [CompteTresorerieController::class, 'sync'])
         ->middleware('permission:tresorerie.view');
     Route::get('/comptes-tresorerie', [CompteTresorerieController::class, 'index'])
@@ -91,7 +91,7 @@ Route::middleware('auth:sanctum')->prefix('entreprise')->group(function () {
     Route::delete('/comptes-tresorerie/{id}', [CompteTresorerieController::class, 'destroy'])
         ->middleware('permission:tresorerie.manage');
 
-    // Mouvements de trésorerie & virements internes
+    // Mouvements de trÃƒÂ©sorerie & virements internes
     Route::get('/mouvements-tresorerie/sync', [MouvementTresorerieController::class, 'sync'])
         ->middleware('permission:tresorerie.view');
     Route::get('/mouvements-tresorerie', [MouvementTresorerieController::class, 'index'])
@@ -103,7 +103,7 @@ Route::middleware('auth:sanctum')->prefix('entreprise')->group(function () {
     Route::delete('/mouvements-tresorerie/{id}', [MouvementTresorerieController::class, 'destroy'])
         ->middleware('permission:tresorerie.manage');
 
-    // Déclarations de TVA (443 collectée / 445 déductible / 444 nette)
+    // DÃƒÂ©clarations de TVA (443 collectÃƒÂ©e / 445 dÃƒÂ©ductible / 444 nette)
     Route::get('/declarations-tva/sync', [DeclarationTvaController::class, 'sync'])
         ->middleware('permission:tva.view');
     Route::get('/declarations-tva/calculer', [DeclarationTvaController::class, 'calculer'])

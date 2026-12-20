@@ -51,6 +51,7 @@ class RetourFournisseurTest extends TestCase
 
         $this->travelTo(Carbon::parse('2026-12-01 10:00:00'));
         $entreprise = Entreprise::create(['nom' => 'Boutique', 'regime_fiscal' => 'RSI']);
+        $this->activerLicence($entreprise->id);
         $role = Role::create(['nom' => 'Administrateur', 'slug' => 'admin', 'est_systeme' => true]);
         $this->user = $this->utilisateur($entreprise, $role, 'retour@example.test');
         Sanctum::actingAs($this->user);
@@ -241,6 +242,7 @@ class RetourFournisseurTest extends TestCase
             'date_operation' => '2026-12-02', 'montant' => 1,
         ];
         $autreEntreprise = Entreprise::create(['nom' => 'Autre entreprise', 'regime_fiscal' => 'RSI']);
+        $this->activerLicence($autreEntreprise->id);
         Sanctum::actingAs($this->utilisateur($autreEntreprise, $this->user->role, 'credit-autre@example.test'));
         $this->getJson($endpoint.'/receptions-imputables')->assertNotFound();
         $this->getJson($endpoint.'/comptes-remboursement')->assertNotFound();
@@ -277,6 +279,7 @@ class RetourFournisseurTest extends TestCase
         $this->getJson($routeReception)->assertOk()->assertJsonPath('data.id', $idFacture);
 
         $autreEntreprise = Entreprise::create(['nom' => 'Autre boutique', 'regime_fiscal' => 'RSI']);
+        $this->activerLicence($autreEntreprise->id);
         Sanctum::actingAs($this->utilisateur($autreEntreprise, $this->user->role, 'autre@example.test'));
         $this->postJson($route.'/retours', [...$this->retour, 'id_local' => (string) Str::uuid()])->assertNotFound();
         $this->getJson($routeReception)->assertNotFound();

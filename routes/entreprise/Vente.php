@@ -4,7 +4,7 @@ use App\Http\Controllers\Api\Entreprise\Vente\VenteController;
 use App\Http\Controllers\Api\Entreprise\Vente\VentePdfController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active'])->group(function () {
     Route::post('/entreprise/ventes', [VenteController::class, 'store'])->middleware('permission:vente.create');
     Route::get('/entreprise/ventes', [VenteController::class, 'index'])->middleware('permission:vente.view');
     Route::get('/entreprise/ventes/sync', [VenteController::class, 'sync'])->middleware('permission:vente.view');

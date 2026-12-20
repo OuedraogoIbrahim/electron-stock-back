@@ -28,6 +28,7 @@ class EntrepotVarianteUniciteTest extends TestCase
             'nom' => 'Entreprise Unicite',
             'actif' => true,
         ]);
+        $this->activerLicence($this->entreprise->id);
 
         $role = Role::create([
             'entreprise_id' => $this->entreprise->id,

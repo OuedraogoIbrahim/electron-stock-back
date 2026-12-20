@@ -4,7 +4,9 @@ namespace Database\Seeders;
 
 use App\Models\CategorieDepense;
 use App\Models\CompteTresorerie;
+use App\Models\Entreprise;
 use App\Models\Immobilisation;
+use App\Services\LicenceService;
 use App\Services\NumerotationService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +46,7 @@ class DemoCompletSeeder extends Seeder
         DB::statement('SET FOREIGN_KEY_CHECKS=1;');
 
         $this->creerEntrepriseEtConfig();
+        $this->creerLicence();
         $this->creerAdmin();
         $this->creerCategoriesEtProduits();
         $this->creerClients();
@@ -129,6 +132,8 @@ class DemoCompletSeeder extends Seeder
             DB::table('entrepots')->where('entreprise_id', $eid)->delete();
             DB::table('users')->where('entreprise_id', $eid)->delete();
             DB::table('configurations')->where('entreprise_id', $eid)->delete();
+            DB::table('activations_licence')->where('entreprise_id', $eid)->delete();
+            DB::table('licences')->where('entreprise_id', $eid)->delete();
             DB::table('entreprises')->where('id', $eid)->delete();
 
             $this->command->info('  ✓ Ancienne entreprise de démo supprimée');
@@ -205,6 +210,22 @@ class DemoCompletSeeder extends Seeder
         ]);
 
         $this->command->info("  ✓ Entreprise créée (ID: {$this->entrepriseId}) avec 2 entrepôts");
+    }
+
+    private function creerLicence(): void
+    {
+        $entreprise = Entreprise::find($this->entrepriseId);
+        if (! $entreprise) {
+            return;
+        }
+
+        app(LicenceService::class)->definir(
+            $entreprise,
+            now()->addYear(),
+            'standard',
+        );
+
+        $this->command->info('  ✓ Licence de démonstration créée (valide 1 an)');
     }
 
     // =========================================================================

@@ -11,7 +11,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'entreprise_id', 'id_local', 'entrepot_id', 'user_id', 'statut',
-    'montant_initial', 'montant_final_theorique', 'montant_final_compte', 'ecart',
+    'montant_initial', 'montant_especes', 'montant_mobile_money', 'montant_carte',
+    'montant_virement', 'montant_credit',
+    'montant_final_theorique', 'montant_final_compte', 'ecart',
     'date_ouverture', 'date_fermeture',
 ])]
 class SessionCaisse extends Model
@@ -24,6 +26,11 @@ class SessionCaisse extends Model
     {
         return [
             'montant_initial'          => 'decimal:2',
+            'montant_especes'          => 'decimal:2',
+            'montant_mobile_money'     => 'decimal:2',
+            'montant_carte'            => 'decimal:2',
+            'montant_virement'         => 'decimal:2',
+            'montant_credit'           => 'decimal:2',
             'montant_final_theorique'  => 'decimal:2',
             'montant_final_compte'     => 'decimal:2',
             'ecart'                    => 'decimal:2',

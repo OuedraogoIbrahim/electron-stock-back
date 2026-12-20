@@ -21,6 +21,7 @@ class ImmobilisationTest extends TestCase
     private function connecter(string $slug, array $permissions): User
     {
         $entreprise = Entreprise::create(['nom' => 'Entreprise '.$slug, 'regime_fiscal' => 'RSI']);
+        $this->activerLicence($entreprise->id);
         $role = Role::create([
             'entreprise_id' => $entreprise->id, 'nom' => $slug, 'slug' => $slug, 'est_systeme' => true,
         ]);

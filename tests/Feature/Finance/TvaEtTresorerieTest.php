@@ -48,6 +48,7 @@ class TvaEtTresorerieTest extends TestCase
             'regime_fiscal' => 'RSI',
             'actif'         => true,
         ]);
+        $this->activerLicence($this->entreprise->id);
 
         $this->config = Configuration::create([
             'entreprise_id'               => $this->entreprise->id,

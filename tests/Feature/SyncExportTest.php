@@ -17,6 +17,7 @@ class SyncExportTest extends TestCase
     public function test_export_complet_contient_les_immobilisations_de_l_entreprise(): void
     {
         $entreprise = Entreprise::create(['nom' => 'Entreprise export']);
+        $this->activerLicence($entreprise->id);
         $role = Role::create([
             'entreprise_id' => $entreprise->id,
             'nom' => 'Administrateur',

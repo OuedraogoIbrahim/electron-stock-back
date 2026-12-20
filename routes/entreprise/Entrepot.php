@@ -3,7 +3,7 @@
 use App\Http\Controllers\Api\Entreprise\Entrepot\EntrepotController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active'])->group(function () {
     // Lecture : entrepot.view
     Route::get('/entreprise/entrepots',       [EntrepotController::class, 'index'])->middleware('permission:entrepot.view');
     Route::get('/entreprise/entrepots/{id}',  [EntrepotController::class, 'show'])->middleware('permission:entrepot.view');

@@ -30,6 +30,7 @@ class DocumentJustificatifTest extends TestCase
     private function comptable(string $email, ?int $entrepriseId = null, ?Role $role = null): User
     {
         $entrepriseId ??= Entreprise::create(['nom' => 'Boutique '.$email, 'regime_fiscal' => 'RSI'])->id;
+        $this->activerLicence($entrepriseId);
         $role ??= Role::whereNull('entreprise_id')->where('slug', 'comptable')->firstOrFail();
         $user = User::create([
             'entreprise_id' => $entrepriseId, 'role_id' => $role->id, 'nom' => 'Compte de test',

@@ -6,7 +6,7 @@ use App\Http\Controllers\Api\Entreprise\Fournisseur\ReceptionFournisseurControll
 use App\Http\Controllers\Api\Entreprise\Fournisseur\RetourFournisseurController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active'])->group(function () {
     // Fournisseurs
     Route::get('/entreprise/fournisseurs', [FournisseurController::class, 'index'])->middleware('permission:fournisseur.view');
     Route::post('/entreprise/fournisseurs', [FournisseurController::class, 'store'])->middleware('permission:fournisseur.manage');
@@ -14,7 +14,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/entreprise/fournisseurs/{id}', [FournisseurController::class, 'update'])->middleware('permission:fournisseur.manage');
     Route::delete('/entreprise/fournisseurs/{id}', [FournisseurController::class, 'destroy'])->middleware('permission:fournisseur.manage');
 
-    // Réceptions fournisseurs
+    // RÃƒÂ©ceptions fournisseurs
     Route::get('/entreprise/receptions-fournisseur', [ReceptionFournisseurController::class, 'index'])->middleware('permission:reception.view');
     Route::get('/entreprise/receptions-fournisseur/sync', [ReceptionFournisseurController::class, 'sync'])->middleware('permission:reception.view');
     Route::post('/entreprise/receptions-fournisseur', [ReceptionFournisseurController::class, 'store'])->middleware('permission:reception.create');

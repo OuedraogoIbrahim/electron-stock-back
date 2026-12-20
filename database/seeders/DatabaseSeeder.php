@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             PermissionSeeder::class,
+            SuperAdminSeeder::class,
             EntrepriseSeeder::class,
             RoleSeeder::class,   // dépend de PermissionSeeder
             UserSeeder::class,   // dépend de EntrepriseSeeder + RoleSeeder

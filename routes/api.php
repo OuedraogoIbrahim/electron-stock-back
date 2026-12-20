@@ -31,6 +31,8 @@ require __DIR__ .'/entreprise/Dashboard.php';
 require __DIR__ .'/entreprise/Facturation.php';
 require __DIR__ .'/entreprise/Finance.php';
 require __DIR__ .'/entreprise/Reports.php';
+require __DIR__ .'/entreprise/Licence.php';
+require __DIR__ .'/superadmin.php';
 
 // ─── Assistant IA ────────────────────────────────────────────────────────────
 // L'accès au chat est réservé aux utilisateurs qui possèdent explicitement

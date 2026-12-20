@@ -6,7 +6,7 @@ use App\Http\Controllers\Api\Entreprise\Facturation\DevisController;
 use App\Http\Controllers\Api\Entreprise\Facturation\DevisPdfController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active'])->group(function () {
     // Factures
     Route::post('/entreprise/factures', [FactureController::class, 'store'])->middleware('permission:facture.manage');
     Route::get('/entreprise/factures', [FactureController::class, 'index'])->middleware('permission:facture.view');

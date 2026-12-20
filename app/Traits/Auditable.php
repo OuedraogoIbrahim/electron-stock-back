@@ -29,9 +29,17 @@ trait Auditable
         ?int $entrepriseId = null,
     ): void {
         $user = Auth::user();
+        $entrepriseIdEffectif = $entrepriseId ?? optional($user)->entreprise_id;
+
+        // Le journal est multi-tenant : sans entreprise résolue (ex. identifiant
+        // inconnu lors d'un login échoué), on n'insère rien plutôt que de violer
+        // la contrainte NOT NULL sur `entreprise_id`.
+        if (! $entrepriseIdEffectif) {
+            return;
+        }
 
         JournalActivite::create([
-            'entreprise_id' => $entrepriseId ?? optional($user)->entreprise_id,
+            'entreprise_id' => $entrepriseIdEffectif,
             'user_id'       => optional($user)->id,
             'action'        => $action,
             'entite_type'   => $entiteType,
