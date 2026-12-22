@@ -9,7 +9,9 @@ Route::middleware(['auth:sanctum', 'licence.active', 'permission:report.view'])-
     Route::get('/entreprise/reports/par-vendeur', [ReportsController::class, 'parVendeur']);
     Route::get('/entreprise/reports/par-produit', [ReportsController::class, 'parProduit']);
     Route::get('/entreprise/reports/par-client', [ReportsController::class, 'parClient']);
-    Route::get('/entreprise/reports/financier', [ReportsController::class, 'financier']);
-    Route::get('/entreprise/reports/financier/export-pdf', [ReportsController::class, 'exportFinancierPdf']);
-    Route::get('/entreprise/reports/financier/export-excel', [ReportsController::class, 'exportFinancierExcel']);
+    Route::middleware('plan.feature:comptabilite')->group(function () {
+        Route::get('/entreprise/reports/financier', [ReportsController::class, 'financier']);
+        Route::get('/entreprise/reports/financier/export-pdf', [ReportsController::class, 'exportFinancierPdf']);
+        Route::get('/entreprise/reports/financier/export-excel', [ReportsController::class, 'exportFinancierExcel']);
+    });
 });

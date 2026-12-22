@@ -15,6 +15,10 @@ use RuntimeException;
  */
 class LicenceService
 {
+    public function __construct(private readonly PlanService $plans)
+    {
+    }
+
     public function trouver(int $entrepriseId): ?Licence
     {
         return Licence::where('entreprise_id', $entrepriseId)->first();
@@ -40,9 +44,9 @@ class LicenceService
         return Licence::create([
             'entreprise_id' => $entreprise->id,
             'reference' => $this->referencePour($entreprise->id),
-            'plan' => 'standard',
+            'plan' => 'essai',
             'date_debut' => $maintenant,
-            'date_expiration' => $maintenant->copy()->addDays((int) config('licence.essai_jours', 14)),
+            'date_expiration' => $maintenant->copy()->addDays($this->plans->essaiJours()),
             'statut' => Licence::STATUT_ACTIVE,
         ]);
     }
@@ -61,7 +65,7 @@ class LicenceService
                 return Licence::create([
                     'entreprise_id' => $entreprise->id,
                     'reference' => $this->referencePour($entreprise->id),
-                    'plan' => $plan ?: 'standard',
+                    'plan' => $this->plans->normaliser($plan ?: 'pro'),
                     'date_debut' => $maintenant,
                     'date_expiration' => $dateExpiration,
                     'statut' => Licence::STATUT_ACTIVE,
@@ -71,7 +75,7 @@ class LicenceService
             $etaitActive = $licence->statutEffectif() === 'active';
 
             $licence->update([
-                'plan' => $plan ?: $licence->plan,
+                'plan' => $plan !== null ? $this->plans->normaliser($plan) : $licence->plan,
                 'date_debut' => $etaitActive ? $licence->date_debut : $maintenant,
                 'date_expiration' => $dateExpiration,
                 'statut' => Licence::STATUT_ACTIVE,
@@ -144,6 +148,12 @@ class LicenceService
                 'entreprise_id' => $entrepriseId,
                 'reference' => null,
                 'plan' => null,
+                'fonctionnalites' => array_fill_keys((array) config('plans.fonctionnalites', []), false),
+                'limites' => [
+                    'entrepots' => 0,
+                    'utilisateurs' => 0,
+                    'messages_ia_mois' => 0,
+                ],
                 'date_debut' => null,
                 'date_expiration' => null,
                 'statut' => 'absente',
@@ -154,12 +164,15 @@ class LicenceService
         }
 
         $statut = $licence->statutEffectif();
+        $plan = $this->plans->normaliser($licence->plan);
 
         return [
             'v' => 1,
             'entreprise_id' => $entrepriseId,
             'reference' => $licence->reference,
-            'plan' => $licence->plan,
+            'plan' => $plan,
+            'fonctionnalites' => $this->plans->fonctionnalites($plan),
+            'limites' => $this->plans->limites($plan),
             'date_debut' => $licence->date_debut?->toIso8601String(),
             'date_expiration' => $licence->date_expiration?->toIso8601String(),
             'statut' => $statut,

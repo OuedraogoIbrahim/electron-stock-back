@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Entreprise\Utilisateur;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Rules\ExisteDansEntreprise;
+use App\Services\PlanService;
 use App\Traits\Auditable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,10 @@ use Illuminate\Validation\Rule;
 class UtilisateurController extends Controller
 {
     use Auditable;
+
+    public function __construct(private readonly PlanService $plans)
+    {
+    }
 
     /**
      * GET /entreprise/utilisateurs
@@ -55,6 +60,19 @@ class UtilisateurController extends Controller
                 'message' => 'Email ou téléphone est obligatoire.',
                 'errors'  => ['identifiant' => ['Au moins un identifiant (email ou téléphone) est requis.']],
             ], 422);
+        }
+
+        $actifs = User::where('entreprise_id', $request->user()->entreprise_id)
+            ->where('actif', true)
+            ->count();
+        $erreurLimite = $this->plans->controlerLimite(
+            (int) $request->user()->entreprise_id,
+            'utilisateurs',
+            $actifs,
+        );
+
+        if ($erreurLimite !== null) {
+            return response()->json($erreurLimite, 403);
         }
 
         // Forcer l'entreprise de l'utilisateur connecté
@@ -110,6 +128,25 @@ class UtilisateurController extends Controller
         // Ne hasher que si le mot de passe est fourni
         if (empty($validated['password'])) {
             unset($validated['password']);
+        }
+
+        if (
+            array_key_exists('actif', $validated)
+            && (bool) $validated['actif']
+            && ! $utilisateur->actif
+        ) {
+            $actifs = User::where('entreprise_id', $request->user()->entreprise_id)
+                ->where('actif', true)
+                ->count();
+            $erreurLimite = $this->plans->controlerLimite(
+                (int) $request->user()->entreprise_id,
+                'utilisateurs',
+                $actifs,
+            );
+
+            if ($erreurLimite !== null) {
+                return response()->json($erreurLimite, 403);
+            }
         }
 
         $avant = $utilisateur->toArray();

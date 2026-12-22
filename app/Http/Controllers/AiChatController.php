@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\AiChatService;
+use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -11,7 +12,8 @@ use Illuminate\Support\Facades\Validator;
 class AiChatController extends Controller
 {
     public function __construct(
-        protected AiChatService $aiChatService
+        protected AiChatService $aiChatService,
+        protected PlanService $plans,
     ) {}
 
     /**
@@ -41,6 +43,11 @@ class AiChatController extends Controller
 
         if (! $entrepriseId) {
             return response()->json(['error' => 'Entreprise non identifiée. Veuillez vous reconnecter.'], 403);
+        }
+
+        $quotaAtteint = $this->plans->consommerMessageIa((int) $entrepriseId);
+        if ($quotaAtteint) {
+            return response()->json($quotaAtteint, 403);
         }
 
         try {

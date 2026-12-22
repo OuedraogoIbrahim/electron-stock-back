@@ -3,7 +3,7 @@
 use App\Http\Controllers\Api\Entreprise\Inventaire\InventaireController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth:sanctum', 'licence.active'])->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active', 'plan.feature:inventaire_physique'])->group(function () {
     // Lecture : inventaire.view
     Route::get('/entreprise/inventaires', [InventaireController::class, 'index'])->middleware('permission:inventaire.view');
     Route::get('/entreprise/inventaires/{id}', [InventaireController::class, 'show'])->middleware('permission:inventaire.view');

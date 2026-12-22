@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PlanService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -100,12 +101,16 @@ class Licence extends Model
     public function toApiArray(): array
     {
         $statut = $this->statutEffectif();
+        $plans = app(PlanService::class);
+        $plan = $plans->normaliser($this->plan);
 
         return [
             'id' => $this->id,
             'entreprise_id' => $this->entreprise_id,
             'reference' => $this->reference,
-            'plan' => $this->plan,
+            'plan' => $plan,
+            'fonctionnalites' => $plans->fonctionnalites($plan),
+            'limites' => $plans->limites($plan),
             'date_debut' => $this->date_debut?->toIso8601String(),
             'date_expiration' => $this->date_expiration?->toIso8601String(),
             'statut' => $statut,

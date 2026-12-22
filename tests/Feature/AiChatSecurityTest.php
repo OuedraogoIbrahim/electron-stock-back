@@ -47,6 +47,7 @@ class AiChatSecurityTest extends TestCase
             'nom' => 'Entreprise IA',
             'actif' => true,
         ]);
+        $this->activerLicence($this->entreprise->id);
 
         $this->role = Role::create([
             'entreprise_id' => $this->entreprise->id,

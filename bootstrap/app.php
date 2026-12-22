@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'permission' => \App\Http\Middleware\CheckPermission::class,
             'licence.active' => \App\Http\Middleware\VerifierLicence::class,
+            'plan.feature' => \App\Http\Middleware\VerifierFonctionnalitePlan::class,
             'superadmin.only' => \App\Http\Middleware\SuperAdminOnly::class,
         ]);
     })

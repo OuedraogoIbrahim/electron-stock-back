@@ -28,12 +28,17 @@ use App\Models\LigneReceptionFournisseur;
 use App\Models\Facture;
 use App\Models\Devis;
 use App\Rules\ExisteDansEntreprise;
+use App\Services\PlanService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class SyncController extends Controller
 {
+    public function __construct(private readonly PlanService $plans)
+    {
+    }
+
     /**
      * GET /entreprise/sync-status
      * Renvoie le statut de synchronisation des données de l'entreprise.
@@ -157,8 +162,15 @@ class SyncController extends Controller
         $declarationsTvaUpdatedAt = $declarationsTvaQuery->max('updated_at');
         $declarationsTvaCount = $declarationsTvaQuery->count();
 
+        $fonctionnalites = $this->plans->fonctionnalites(
+            $this->plans->planPourEntreprise((int) $entrepriseId)
+        );
+
         $immobilisations = [];
-        if ($request->user()->can('immobilisation.view')) {
+        if (
+            ($fonctionnalites['comptabilite'] ?? false)
+            && $request->user()->can('immobilisation.view')
+        ) {
             $biens = Immobilisation::where('entreprise_id', $entrepriseId);
             $derniereMiseAJour = $biens->max('updated_at');
             $immobilisations['immobilisations'] = [
@@ -167,8 +179,7 @@ class SyncController extends Controller
             ];
         }
 
-        return response()->json([
-            'data' => [
+        $data = [
                 'configuration' => [
                     'updated_at' => $configUpdatedAt ? \Carbon\Carbon::parse($configUpdatedAt)->toIso8601String() : null,
                 ],
@@ -258,8 +269,26 @@ class SyncController extends Controller
                     'count'      => $declarationsTvaCount,
                 ],
                 ...$immobilisations,
-            ],
-        ]);
+        ];
+
+        if (! ($fonctionnalites['comptabilite'] ?? false)) {
+            unset(
+                $data['categories_depense'],
+                $data['depenses'],
+                $data['declarations_tva'],
+                $data['immobilisations'],
+            );
+        }
+
+        if (! ($fonctionnalites['tresorerie'] ?? false)) {
+            unset($data['mouvements_tresorerie']);
+        }
+
+        if (! ($fonctionnalites['inventaire_physique'] ?? false)) {
+            unset($data['inventaires'], $data['lignes_inventaire']);
+        }
+
+        return response()->json(['data' => $data]);
     }
 
     /**
@@ -351,9 +380,14 @@ class SyncController extends Controller
         $mouvementsStock = DB::table('mouvements_stock')->where('entreprise_id', $entrepriseId)->get();
         
         $entrepotIds = $entrepots->pluck('id')->toArray();
-        $inventaires = DB::table('inventaires')->whereIn('entrepot_id', $entrepotIds)->get();
+        $inclureInventairePhysique = $this->plans->aFonctionnalite((int) $entrepriseId, 'inventaire_physique');
+        $inventaires = $inclureInventairePhysique
+            ? DB::table('inventaires')->whereIn('entrepot_id', $entrepotIds)->get()
+            : collect();
         $inventaireIds = $inventaires->pluck('id')->toArray();
-        $lignesInventaire = DB::table('lignes_inventaire')->whereIn('inventaire_id', $inventaireIds)->get();
+        $lignesInventaire = $inclureInventairePhysique
+            ? DB::table('lignes_inventaire')->whereIn('inventaire_id', $inventaireIds)->get()
+            : collect();
         
         $receptionsFournisseur = DB::table('receptions_fournisseur')->where('entreprise_id', $entrepriseId)->get();
         $receptionIds = $receptionsFournisseur->pluck('id')->toArray();
@@ -381,21 +415,34 @@ class SyncController extends Controller
         $devisIds = $devis->pluck('id')->toArray();
         $lignesDevis = DB::table('lignes_devis')->whereIn('devis_id', $devisIds)->get();
 
-        $categoriesDepense = DB::table('categories_depense')->where('entreprise_id', $entrepriseId)->get();
-        $depenses = DB::table('depenses')->where('entreprise_id', $entrepriseId)->get();
+        $inclureComptabilite = $this->plans->aFonctionnalite((int) $entrepriseId, 'comptabilite');
+        $inclureTresorerie = $this->plans->aFonctionnalite((int) $entrepriseId, 'tresorerie');
+        $categoriesDepense = $inclureComptabilite
+            ? DB::table('categories_depense')->where('entreprise_id', $entrepriseId)->get()
+            : collect();
+        $depenses = $inclureComptabilite
+            ? DB::table('depenses')->where('entreprise_id', $entrepriseId)->get()
+            : collect();
+        // Les comptes restent exportés sur tous les plans : le POS en a besoin.
         $comptesTresorerie = DB::table('comptes_tresorerie')->where('entreprise_id', $entrepriseId)->get();
-        $mouvementsTresorerie = DB::table('mouvements_tresorerie')->where('entreprise_id', $entrepriseId)->get();
-        $declarationsTva = DB::table('declarations_tva')->where('entreprise_id', $entrepriseId)->get();
-        $immobilisations = DB::table('immobilisations')
-            ->where('entreprise_id', $entrepriseId)
-            ->get()
-            ->map(function ($immobilisation) {
-                $immobilisation->amortissements_exists = DB::table('amortissements')
-                    ->where('immobilisation_id', $immobilisation->id)
-                    ->exists();
+        $mouvementsTresorerie = $inclureTresorerie
+            ? DB::table('mouvements_tresorerie')->where('entreprise_id', $entrepriseId)->get()
+            : collect();
+        $declarationsTva = $inclureComptabilite
+            ? DB::table('declarations_tva')->where('entreprise_id', $entrepriseId)->get()
+            : collect();
+        $immobilisations = $inclureComptabilite
+            ? DB::table('immobilisations')
+                ->where('entreprise_id', $entrepriseId)
+                ->get()
+                ->map(function ($immobilisation) {
+                    $immobilisation->amortissements_exists = DB::table('amortissements')
+                        ->where('immobilisation_id', $immobilisation->id)
+                        ->exists();
 
-                return $immobilisation;
-            });
+                    return $immobilisation;
+                })
+            : collect();
 
         return response()->json([
             'meta' => [

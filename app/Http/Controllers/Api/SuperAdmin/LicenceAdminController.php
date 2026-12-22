@@ -9,6 +9,7 @@ use App\Services\LicenceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 
 /**
  * Gestion des licences par le superadmin : liste des entreprises, création /
@@ -77,9 +78,10 @@ class LicenceAdminController extends Controller
     {
         $validated = $request->validate([
             'date_expiration' => 'required|date|after:now',
-            'plan' => 'nullable|string|max:50',
+            'plan' => ['nullable', 'string', Rule::in(['pro', 'business'])],
         ], [
             'date_expiration.after' => "La date d'expiration doit être dans le futur.",
+            'plan.in' => "La formule doit être « pro » ou « business ».",
         ]);
 
         $licence = $this->licences->definir(

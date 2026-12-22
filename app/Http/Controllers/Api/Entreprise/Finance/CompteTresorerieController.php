@@ -35,6 +35,39 @@ class CompteTresorerieController extends Controller
     }
 
     /**
+     * GET /entreprise/comptes-tresorerie/options
+     * Liste légère des comptes (sans soldes ni mouvements) pour les paiements
+     * du POS, des ventes, des factures et des réceptions. Accessible aux plans
+     * Pro et Business.
+     */
+    public function options(Request $request): JsonResponse
+    {
+        $query = CompteTresorerie::where('entreprise_id', $request->user()->entreprise_id)
+            ->orderByDesc('est_defaut')
+            ->orderBy('libelle');
+
+        if ($request->filled('updated_since')) {
+            $query->where('updated_at', '>=', $request->string('updated_since'));
+        }
+
+        return response()->json([
+            'data' => $query->get([
+                'id',
+                'id_local',
+                'libelle',
+                'type',
+                'numero_compte',
+                'solde_initial',
+                'devise',
+                'est_defaut',
+                'actif',
+                'created_at',
+                'updated_at',
+            ]),
+        ]);
+    }
+
+    /**
      * GET /entreprise/comptes-tresorerie/sync
      */
     public function sync(Request $request): JsonResponse

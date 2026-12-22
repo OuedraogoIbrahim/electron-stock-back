@@ -11,6 +11,41 @@ use App\Http\Controllers\Api\Entreprise\Finance\MouvementTresorerieController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:sanctum', 'licence.active'])->prefix('entreprise')->group(function () {
+    // Lecture légère des comptes pour le POS, la facturation et les ventes :
+    // disponible sur tous les plans, sans exposer les soldes ni les mouvements.
+    Route::get('/comptes-tresorerie/options', [CompteTresorerieController::class, 'options'])
+        ->middleware('permission:tresorerie.view');
+
+    // Trésorerie : incluse dans le plan Pro (et dans les plans supérieurs).
+    Route::middleware('plan.feature:tresorerie')->group(function () {
+        // Comptes de trésorerie (Caisse, Banque, Mobile Money)
+        Route::get('/comptes-tresorerie/sync', [CompteTresorerieController::class, 'sync'])
+            ->middleware('permission:tresorerie.view');
+        Route::get('/comptes-tresorerie', [CompteTresorerieController::class, 'index'])
+            ->middleware('permission:tresorerie.view');
+        Route::post('/comptes-tresorerie', [CompteTresorerieController::class, 'store'])
+            ->middleware('permission:tresorerie.manage');
+        Route::put('/comptes-tresorerie/{id}', [CompteTresorerieController::class, 'update'])
+            ->middleware('permission:tresorerie.manage');
+        Route::delete('/comptes-tresorerie/{id}', [CompteTresorerieController::class, 'destroy'])
+            ->middleware('permission:tresorerie.manage');
+
+        // Mouvements de trésorerie & virements internes
+        Route::get('/mouvements-tresorerie/sync', [MouvementTresorerieController::class, 'sync'])
+            ->middleware('permission:tresorerie.view');
+        Route::get('/mouvements-tresorerie', [MouvementTresorerieController::class, 'index'])
+            ->middleware('permission:tresorerie.view');
+        Route::post('/mouvements-tresorerie/virement', [MouvementTresorerieController::class, 'virement'])
+            ->middleware('permission:tresorerie.manage');
+        Route::post('/mouvements-tresorerie', [MouvementTresorerieController::class, 'store'])
+            ->middleware('permission:tresorerie.manage');
+        Route::delete('/mouvements-tresorerie/{id}', [MouvementTresorerieController::class, 'destroy'])
+            ->middleware('permission:tresorerie.manage');
+    });
+
+    // Comptabilité, dépenses, TVA, immobilisations et exercices :
+    // réservés au plan Business (et à l'essai).
+    Route::middleware('plan.feature:comptabilite')->group(function () {
     Route::prefix('exercices-comptables')->controller(ExerciceComptableController::class)
         ->middleware('can:exercice.view')->group(function () {
             Route::get('/', 'index');
@@ -79,30 +114,6 @@ Route::middleware(['auth:sanctum', 'licence.active'])->prefix('entreprise')->gro
             Route::delete('/{documentId}', 'destroy')->whereNumber('documentId')->middleware('permission:depense.manage');
         });
 
-    // Comptes de trÃƒÂ©sorerie (Caisse, Banque, Mobile Money)
-    Route::get('/comptes-tresorerie/sync', [CompteTresorerieController::class, 'sync'])
-        ->middleware('permission:tresorerie.view');
-    Route::get('/comptes-tresorerie', [CompteTresorerieController::class, 'index'])
-        ->middleware('permission:tresorerie.view');
-    Route::post('/comptes-tresorerie', [CompteTresorerieController::class, 'store'])
-        ->middleware('permission:tresorerie.manage');
-    Route::put('/comptes-tresorerie/{id}', [CompteTresorerieController::class, 'update'])
-        ->middleware('permission:tresorerie.manage');
-    Route::delete('/comptes-tresorerie/{id}', [CompteTresorerieController::class, 'destroy'])
-        ->middleware('permission:tresorerie.manage');
-
-    // Mouvements de trÃƒÂ©sorerie & virements internes
-    Route::get('/mouvements-tresorerie/sync', [MouvementTresorerieController::class, 'sync'])
-        ->middleware('permission:tresorerie.view');
-    Route::get('/mouvements-tresorerie', [MouvementTresorerieController::class, 'index'])
-        ->middleware('permission:tresorerie.view');
-    Route::post('/mouvements-tresorerie/virement', [MouvementTresorerieController::class, 'virement'])
-        ->middleware('permission:tresorerie.manage');
-    Route::post('/mouvements-tresorerie', [MouvementTresorerieController::class, 'store'])
-        ->middleware('permission:tresorerie.manage');
-    Route::delete('/mouvements-tresorerie/{id}', [MouvementTresorerieController::class, 'destroy'])
-        ->middleware('permission:tresorerie.manage');
-
     // DÃƒÂ©clarations de TVA (443 collectÃƒÂ©e / 445 dÃƒÂ©ductible / 444 nette)
     Route::get('/declarations-tva/sync', [DeclarationTvaController::class, 'sync'])
         ->middleware('permission:tva.view');
@@ -118,4 +129,5 @@ Route::middleware(['auth:sanctum', 'licence.active'])->prefix('entreprise')->gro
         ->middleware('permission:tva.manage');
     Route::delete('/declarations-tva/{id}', [DeclarationTvaController::class, 'destroy'])
         ->middleware('permission:tva.manage');
+    });
 });

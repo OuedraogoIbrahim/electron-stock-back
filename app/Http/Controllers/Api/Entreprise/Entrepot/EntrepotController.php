@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Entrepot;
 use App\Models\Produit;
 use App\Models\Stock;
+use App\Services\PlanService;
 use App\Traits\Auditable;
 use App\Traits\HandlesIdempotency;
 use Illuminate\Http\JsonResponse;
@@ -17,6 +18,10 @@ class EntrepotController extends Controller
 {
     use Auditable;
     use HandlesIdempotency;
+
+    public function __construct(private readonly PlanService $plans)
+    {
+    }
 
     /**
      * GET /entreprise/entrepots
@@ -57,6 +62,18 @@ class EntrepotController extends Controller
             throw ValidationException::withMessages([
                 'nom' => 'Un entrepôt portant ce nom existe déjà.',
             ]);
+        }
+
+        $seraActif = array_key_exists('actif', $validated) ? (bool) $validated['actif'] : true;
+        if (! $rejeuIdempotent && $seraActif) {
+            $actifs = Entrepot::where('entreprise_id', $entrepriseId)
+                ->where('actif', true)
+                ->count();
+            $erreurLimite = $this->plans->controlerLimite($entrepriseId, 'entrepots', $actifs);
+
+            if ($erreurLimite !== null) {
+                return response()->json($erreurLimite, 403);
+            }
         }
 
         $validated['entreprise_id'] = $entrepriseId;
@@ -149,6 +166,25 @@ class EntrepotController extends Controller
                 throw ValidationException::withMessages([
                     'nom' => 'Un entrepôt portant ce nom existe déjà.',
                 ]);
+            }
+        }
+
+        if (
+            array_key_exists('actif', $validated)
+            && (bool) $validated['actif']
+            && ! $entrepot->actif
+        ) {
+            $actifs = Entrepot::where('entreprise_id', $request->user()->entreprise_id)
+                ->where('actif', true)
+                ->count();
+            $erreurLimite = $this->plans->controlerLimite(
+                (int) $request->user()->entreprise_id,
+                'entrepots',
+                $actifs,
+            );
+
+            if ($erreurLimite !== null) {
+                return response()->json($erreurLimite, 403);
             }
         }
 

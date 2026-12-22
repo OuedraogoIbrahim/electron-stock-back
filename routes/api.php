@@ -37,6 +37,6 @@ require __DIR__ .'/superadmin.php';
 // ─── Assistant IA ────────────────────────────────────────────────────────────
 // L'accès au chat est réservé aux utilisateurs qui possèdent explicitement
 // la permission ai.chat (l'administrateur de l'entreprise la contourne).
-Route::middleware(['auth:sanctum', 'permission:ai.chat'])->prefix('entreprise')->group(function () {
+Route::middleware(['auth:sanctum', 'licence.active', 'plan.feature:ia', 'permission:ai.chat'])->prefix('entreprise')->group(function () {
     Route::post('/ai/chat', AiChatController::class)->name('ai.chat');
 });
