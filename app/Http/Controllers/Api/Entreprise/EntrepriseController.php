@@ -37,18 +37,18 @@ class EntrepriseController extends Controller
     {
         $validated = $request->validate([
             'nom' => 'sometimes|string|max:255',
-            'adresse' => 'sometimes|string|max:500',
-            'telephone' => 'sometimes|string|max:50',
-            'email' => 'sometimes|email|max:255',
+            'adresse' => 'sometimes|nullable|string|max:500',
+            'telephone' => 'sometimes|nullable|string|max:50',
+            'email' => 'sometimes|nullable|email|max:255',
             // Informations légales
-            'ifu' => 'sometimes|string|max:50',
-            'rccm' => 'sometimes|string|max:100',
-            'regime_fiscal' => 'sometimes|string|max:100',
+            'ifu' => 'sometimes|nullable|string|max:50',
+            'rccm' => 'sometimes|nullable|string|max:100',
+            'regime_fiscal' => 'sometimes|nullable|string|max:100',
             // Coordonnées de paiement
-            'mobile_money' => 'sometimes|string|max:50',
-            'nom_banque' => 'sometimes|string|max:255',
-            'iban' => 'sometimes|string|max:50',
-            'rib' => 'sometimes|string|max:50',
+            'mobile_money' => 'sometimes|nullable|string|max:50',
+            'nom_banque' => 'sometimes|nullable|string|max:255',
+            'iban' => 'sometimes|nullable|string|max:50',
+            'rib' => 'sometimes|nullable|string|max:50',
         ]);
 
         $entreprise = $request->user()->entreprise;
